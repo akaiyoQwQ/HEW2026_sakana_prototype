@@ -576,10 +576,10 @@
         <h1 id="titleName">鮮度限界突破</h1>
         <p>勝手に前へ泳ぐ魚を操って、敵の群れを突っ切りながら進もう。全3ステージ。水路を抜けた先の部屋で待つ大物を倒せばクリア。部屋に着くまでは制限時間があり、敵を倒したり岩を壊したりすると時間が延びる。間に合わないと水路が崩れてやり直し。部屋に入ったら時間は止まる。タイムが短いほどいい記録。</p>
         <div class="title-menu" id="titleSets">
-          <button class="title-choice" id="choiceNormal" type="button"><span class="key">1</span>　いつものステージ（全3）</button>
-          <button class="title-choice" id="choiceGimmick" type="button"><span class="key">2</span>　新ギミックのステージ（全9）</button>
-          <button class="title-choice" id="choiceBoss" type="button"><span class="key">3</span>　ボスだけ（全5）</button>
-          <button class="title-choice" id="choiceFresh" type="button"><span class="key">4</span>　新ステージ組（全1）</button>
+          <button class="title-choice" id="choiceNormal" type="button"><span class="key">1</span>　いつものステージ<span class="set-count" data-set="normal"></span></button>
+          <button class="title-choice" id="choiceGimmick" type="button"><span class="key">2</span>　新ギミックのステージ<span class="set-count" data-set="gimmick"></span></button>
+          <button class="title-choice" id="choiceBoss" type="button"><span class="key">3</span>　ボスだけ<span class="set-count" data-set="boss"></span></button>
+          <button class="title-choice" id="choiceFresh" type="button"><span class="key">4</span>　新ステージ組<span class="set-count" data-set="fresh"></span></button>
         </div>
         <!-- 組を選んだ後のステージの一覧。中のボタンはスクリプトで作る -->
         <div class="stage-grid" id="titleStages" hidden></div>
@@ -11563,6 +11563,10 @@ function start() {
   });
   refreshSettings();
   // メニューのボタン。クリックやタップで選ぶ
+  // メニューの組のボタンの「（全○）」（v120）。数はステージの組の中身から数える（ステージを足しても古い数のまま残らないように）
+  for (const el of document.querySelectorAll('.set-count')) {
+    el.textContent = '（全' + STAGE_SETS[el.dataset.set].length + '）';
+  }
   document.getElementById('choiceNormal').addEventListener('pointerdown', function (e) {
     e.preventDefault();
     showTitleStages('normal');
