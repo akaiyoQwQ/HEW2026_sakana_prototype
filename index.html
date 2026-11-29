@@ -1061,6 +1061,33 @@ const CONFIG = {
   SKETCH_B_SCALE: 11.25,        // px。新ステージ組の絵の 1 単位（横 2560 にした絵の 1 ピクセル）あたりのゲームの長さ（v108）。絵を縦も横も同じ倍率で拡大して、地形の形を絵のまま保つ。
                                 //   一番細い③の通路（絵で 10.7）が約 120px＝雑魚の直径とほぼ同じになる値。v106 の 7.5 の 1.5 倍
   SKETCH_B_RESAMPLE: 60,        // px。壁の線へ点を足す間隔。検証用のボットの通り道を、長い直線の途中にも作るため
+  // ===== 新ステージ組 ステージ3（v122。逃げるサメを追うボス戦） =====
+  // まっすぐな通路が終わりなく続き、サメが魚の方を向いたまま右へ下がり続ける。当たれば突撃1回、BOSS3_HP 回で倒せる。
+  // 当てるたびに段階が進み、サメが速くなって、道に出てくる物が変わる（1 雑魚だけ → 2 雑魚＋ウニ → 3 雑魚＋海流）
+  BOSS3_SCALE: 6,               // px。絵の 1 単位あたりのゲームの長さ。絵の魚の長さ（40）が魚の絵（240px）になる値
+  BOSS3_HP: 3,                  // 回。サメを倒すのに必要な突撃の回数（段階の数と同じ。増やす時は SKETCH_B3.phases と BOSS3_SHARK_SPEEDS も足す）
+  BOSS3_SHARK_SPEEDS: [600, 700, 800], // px/秒。段階ごとのサメの下がる速さ。まっすぐ泳ぐだけの魚（220＋入力700＝920）より遅く、雑魚や海流で積んだぶんだけ早く追いつける値
+  BOSS3_SHARK_HEIGHT_RATIO: 0.85, // 倍。サメの胴の縦の大きさが、通路の高さの何倍か（絵と同じ。上下をすり抜けられない大きさ）
+  BOSS3_START_GAP: 4800,        // px。始まった時の、魚からサメの鼻先までの距離（絵と同じ）
+  BOSS3_MAX_GAP: 8500,          // px。サメが魚からこれより遠くへは逃げない（離れたら待つ）。離されすぎて、どうやっても追いつけなくなるのを防ぐ
+  BOSS3_KNOCK_GAP: [6000, 8000], // px。1回目・2回目に当てた後に、サメが前へ弾かれて離れる距離。雑魚を倒して速くなった魚でも、次の段階の道を何周か泳げる長さにする
+  BOSS3_KNOCK_TIME: 0.5,        // 秒。弾かれて離れるのにかかる時間
+  BOSS3_HIT_COOLDOWN: 1.0,      // 秒。当ててから、次の当たりを数えない時間（同じ当たりで2回数えないように）
+  BOSS3_HIT_HITSTOP: [0.35, 0.5], // 秒。1回目・2回目に当てた時のヒットストップ。回を重ねるごとに重くする
+  BOSS3_HIT_SHAKE: [36, 48],    // px。1回目・2回目に当てた時の画面の揺れの幅
+  BOSS3_HIT_SHAKE_TIME: 0.6,    // 秒。当てた時の揺れが収まるまで
+  BOSS3_HIT_FLASH: 0.3,         // 秒。当てた後にサメが白く光る時間
+  BOSS3_DEATH_HITSTOP: 1.2,     // 秒。倒した瞬間のヒットストップ（当てた時より長く、いちばん派手に）
+  BOSS3_CLEAR_DELAY: 2.2,       // 秒（実時間）。倒してからクリア表示を出すまで
+  BOSS3_PHASE_LEAD: 300,        // px。当てた後、次の段階の道を魚のどれだけ先から始めるか
+  BOSS3_REVEAL_MARGIN: 150,     // px。物は、サメの鼻先がこれだけ通り過ぎてから出す（サメの体の下から急に出てこないように）
+  BOSS3_CLEANUP_DIST: 4000,     // px。魚よりこれだけ後ろへ行った物は消す（終わりなく続く道なので、ためこまないように）
+  BOSS3_MIRROR_CHANCE: 0.5,     // 0〜1。配置を上下反転して出す割合
+  BOSS3_FIRST_LAP_PATTERN: 0,   // 段階の最初の1周に使う配置の番号（0 = 絵をもとにした配置）。-1 で最初からくじ
+  BOSS3_TIME_RATE: 3.5,           // 倍。制限時間 = 雑魚と海流をたどるボットが倒すまでの時間（BOSS3_BOT_TIME）× これ
+  BOSS3_HP_PIP_POS: vec2(0.5, 0.115), // 画面の幅・高さに対する割合。サメの残り回数の丸を出す位置（真ん中の丸の中心）
+  BOSS3_HP_PIP_RADIUS: 0.014,   // 画面の高さに対する割合。残り回数の丸の半径
+  BOSS3_HP_PIP_GAP: 0.045,      // 画面の高さに対する割合。丸と丸の間隔
   RUSH_LAST_GAP_MARGIN: 8,      // px。⑥ラストの連続（SKETCH_B2.rush）の最後の間隔を、雑魚の体の幅（ENEMY_RADIUS × 2）よりどれだけ広くするか。体が重ならないように
   RUSH_RATIO_MIN: 0.5,          // rush の間隔の詰まり方（1つごとに何倍になるか）を探す下限。これより急には詰めない
   RUSH_SOLVE_STEPS: 60,         // rush の詰まり方を探す二分探索の回数（60 回で十分に細かい）
@@ -2726,6 +2753,77 @@ function wallStage(def, opts) {
   };
 }
 
+// ===== 新ステージ組 ステージ3（v122。どりゃどりゃさんの手描きの「ステージ3 ボスステージ」） =====
+// 段階ごとの配置。x は周の始まりからの距離、y は通路の上の壁を 0・下の壁を 100 にした高さ（どちらも絵の単位。BOSS3_SCALE を掛ける）。
+// どの配置も、x の順にたどれば雑魚を取り逃さずに一筆書きできるように並べてある（ボットで確かめた）。
+// zako 雑魚 / urchins ウニ / currents 海流（a → b、幅 width）。それぞれの最初（番号 0）が絵をもとにした配置
+const SKETCH_B3 = {
+  lapLength: 900,     // 1周の長さ。物を置くのは x 280〜940 で、次の周との間に何もない区間が 240 できる
+  fishX: 135,         // 周の始まりから見た、魚のスタートの位置（絵の魚の位置）
+  corridorHeight: 100, // 通路の高さ
+  phases: [
+    // 1段階目：雑魚だけ
+    [
+      { name: '絵（下2連→上3連→1体）', zako: [[300, 74], [334, 74], [590, 26], [624, 26], [658, 26], [880, 58]], urchins: [], currents: [] },
+      { name: 'ジグザグの2連', zako: [[280, 28], [314, 28], [470, 72], [504, 72], [660, 28], [694, 28], [870, 50]], urchins: [], currents: [] },
+      { name: '真ん中に一直線（だんだん詰まる）', zako: [[300, 50], [440, 50], [550, 50], [630, 50], [690, 50], [730, 50], [765, 50]], urchins: [], currents: [] },
+      { name: '3連の階段', zako: [[290, 24], [324, 24], [358, 24], [540, 50], [574, 50], [608, 50], [790, 76], [824, 76], [858, 76]], urchins: [], currents: [] },
+    ],
+    // 2段階目：雑魚＋ウニ（避けながら加速）
+    [
+      { name: '絵（ウニの下の2連→上の2連→1体）', zako: [[300, 75], [334, 75], [590, 26], [624, 26], [890, 56]], urchins: [[315, 22], [610, 80], [790, 78]], currents: [] },
+      { name: 'スラローム', zako: [[300, 72], [334, 72], [368, 72], [500, 28], [534, 28], [740, 72], [774, 72], [900, 72]], urchins: [[380, 22], [620, 78], [860, 22]], currents: [] },
+      { name: '門をくぐる3連', zako: [[300, 50], [466, 50], [500, 50], [534, 50], [800, 22], [834, 22]], urchins: [[500, 13], [500, 87], [690, 62]], currents: [] },
+      { name: 'ウニの列の上と下の3連', zako: [[280, 70], [400, 30], [434, 30], [468, 30], [760, 70], [794, 70], [828, 70]], urchins: [[420, 82], [520, 82], [620, 82], [760, 18]], currents: [] },
+    ],
+    // 3段階目：雑魚＋海流（ひたすら加速。痛いものは出さない）
+    [
+      { name: '絵（海流の中の2連→上の2連→海流と1体）', zako: [[330, 68], [364, 68], [590, 24], [624, 24], [880, 56]], urchins: [], currents: [{ a: [280, 68], b: [470, 68], width: 30 }, { a: [780, 56], b: [930, 56], width: 26 }] },
+      { name: '海流→雑魚2連→海流と3連', zako: [[520, 50], [554, 50], [710, 70], [744, 70], [778, 70]], urchins: [], currents: [{ a: [270, 30], b: [430, 30], width: 30 }, { a: [630, 70], b: [910, 70], width: 30 }] },
+      { name: '下の海流→雑魚3連→上の海流と2連', zako: [[510, 52], [544, 52], [578, 52], [770, 26], [804, 26]], urchins: [], currents: [{ a: [270, 72], b: [440, 72], width: 30 }, { a: [660, 26], b: [920, 26], width: 30 }] },
+      { name: '雑魚2連→海流→雑魚→海流と3連', zako: [[280, 30], [314, 30], [640, 50], [790, 72], [824, 72], [858, 72]], urchins: [], currents: [{ a: [400, 30], b: [560, 30], width: 30 }, { a: [710, 72], b: [940, 72], width: 30 }] },
+    ],
+  ],
+};
+
+// 逃げるサメを追うボス戦のステージを組み立てる（v122）。まっすぐな通路を、制限時間のうちには泳ぎきれない長さで作る（終わりなく続く道）。
+// 道に出てくる物は、ゲームの中で1周ごとに置いていく（createGame の updateChase）。ここでは通路の形と、配置を置くための数字だけを決める
+function chaseStage(def, opts) {
+  const k = CONFIG.BOSS3_SCALE;
+  const half = def.corridorHeight * k / 2;
+  const introTime = CONFIG.INTRO_ENTER_TIME + CONFIG.COUNTDOWN_FROM * CONFIG.COUNTDOWN_STEP;
+  const runway = CONFIG.INTRO_SPEED * introTime + CONFIG.RUNWAY_WALL_MARGIN;
+  // 左の端は、絵の通路の左端（魚の fishX 手前）からさらに助走ぶん。右の端は opts.length（泳ぎきれない長さ）
+  const minX = -def.fishX * k - runway;
+  const maxX = opts.length;
+  const water = [[vec2(minX, -half), vec2(maxX, -half), vec2(maxX, half), vec2(minX, half)]];
+  const margin = CONFIG.COURSE_VIEW_MARGIN;
+  return {
+    type: 'zako',
+    label: opts.label,
+    startPos: vec2(0, 0),
+    startAngleDeg: 0,
+    water: water,
+    left: minX - margin,
+    top: -half - margin,
+    width: maxX + margin,
+    height: half + margin,
+    timeLimit: opts.timeLimit,
+    rocks: [],
+    enemies: [],
+    breakables: [],
+    botPath: [vec2(0, 0), vec2(maxX, 0)],
+    // ゴールの物は置かない。サメを倒すと、ゴールの壁を割った時と同じ流れでクリアになる（goalWall: true）
+    goalPos: vec2(maxX, 0),
+    goalRadius: 0,
+    goalWall: true,
+    abilities: opts.abilities,
+    gimmicks: { urchins: [], walls: [] },
+    // 追いかけっこの決まり。half は通路の高さの半分（px）
+    chase: { def: def, half: half },
+  };
+}
+
 // 前の地図の10ステージ（v81〜v101 の「ふつう」の組）。v102 で手描きの3ステージに入れ替えたので、ボス戦だけを「ボスだけ」の組で使う
 const STAGES_MAP_OLD = [
   mapStage(MAP_1, { label: 'STAGE 1  Move', type: 'zako', timeLimit: 6, /* 秒。敵も石もないので、ボットのクリアタイム（4.0秒）の約1.5倍のふつうの制限時間 */ botPath: BOT_1 }),
@@ -2920,10 +3018,14 @@ const STAGES_NORMAL = [
 // 制限時間は、何も倒さないボットのタイム（SKETCH_B1_BOT_TIME）の SKETCH_B_TIME_RATE 倍。ほかのステージ（約1.5倍）よりかなりゆるい
 const SKETCH_B1_BOT_TIME = 31.2; // 秒。何も倒さないボットがゴールの壁を突き破るまでのタイム（v116 で②を消して測り直し。v113 は 33.9）。制限時間は 31.2 × 2.5 = 78 秒
 const SKETCH_B2_BOT_TIME = 27.3; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v119 で海流の幅を変えて測り直し。v118 は 28.63）。制限時間は 27.3 × 2.5 ≒ 68.3 秒
+const BOSS3_BOT_TIME = 19.5; // 秒。雑魚と海流をたどるボットがサメを倒すまでの時間（v122 で測った。3回の平均で約 20 秒）。制限時間は 19.5 × 3.5 ≒ 68.3 秒
+const BOSS3_STAGE_LENGTH = 400000; // px。ステージ3の通路の長さ。制限時間のうちには泳ぎきれない長さ（終わりなく続く道に見せる）
 const STAGES_FRESH = [
   wallStage(SKETCH_B1, { label: 'STAGE 1', timeLimit: SKETCH_B1_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
   // ステージ2（v118）。回転とドリフトはまだ封じる（ボスを倒して解放する予定のため）
   wallStage(SKETCH_B2, { label: 'STAGE 2', timeLimit: SKETCH_B2_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
+  // ステージ3（v122）。逃げるサメを追うボス戦。回転とドリフトはまだ封じる
+  chaseStage(SKETCH_B3, { label: 'STAGE 3  Boss', length: BOSS3_STAGE_LENGTH, timeLimit: BOSS3_BOT_TIME * CONFIG.BOSS3_TIME_RATE, abilities: { spin: false, drift: false } }),
 ];
 const STAGES_BOSS = STAGES_MAP_OLD.filter(function (stage) { return stage.type === 'boss'; }).concat([STAGE_KANI]);
 
@@ -3362,6 +3464,7 @@ function createGame() {
     }
 
     resetGimmicks(stage);
+    resetChase(stage);
 
     // ボスはボス戦だけ。部屋の中心から出る。雑魚戦では倒された扱いにして、当たりも描画もしない
     let bossPos = vec2(0, 0);
@@ -3461,7 +3564,7 @@ function createGame() {
     state.camera = vec2(state.fish.pos.x, state.fish.pos.y);
 
     // 検証用のカウンタ。挙動には影響しない
-    state.stats = { trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0 };
+    state.stats = { trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
     state.lastDamageAngleDeg = -1; // 最後に被弾した時の角度。-1はまだ被弾していない
     state.boostFxTimer = 0;    // 次の回転加速の残像を置くまでの残り時間
   }
@@ -5221,6 +5324,240 @@ function createGame() {
 
   // ゴールの壁を突き破った（v106）。タイムとゲージを止め、特大のヒットストップ・揺れ・光と、魚の進む向きへ飛ぶ破片を出す。
   // クリアの表示は GOAL_CLEAR_DELAY 後（updateGoal）。魚は止めずにそのまま泳がせる
+  // ===== 逃げるサメを追うボス戦（v122。新ステージ組 ステージ3） =====
+  // state.chase：サメと、道に置く物の順番待ち。追うステージでない時は null
+  //   pos サメの胴の中心 / r・h 胴の横と縦の半径 / hp 残りの回数 / phase 段階（0 から）/ cooldown 次の当たりを数えるまでの残り /
+  //   knockLeft 弾かれて離れる残りの時間 / knockGap 今回弾かれる距離 / flash 白く光る残り時間 / lapBase 次に置く周の「魚の位置」の x /
+  //   lapsInPhase この段階で置いた周の数 / lastPattern・lastMirror 前の周の配置（同じものを続けない）/
+  //   pending まだ出していない物（サメの鼻先が通り過ぎたら出す）/ forcePattern・forceMirror 検証用（配置を決め打ちにする。ふだんは null）
+  function resetChase(stage) {
+    state.chase = null;
+    if (!stage.chase) {
+      return;
+    }
+    const h = stage.chase.half * CONFIG.BOSS3_SHARK_HEIGHT_RATIO;
+    const r = h / CONFIG.ENEMY_BODY_HEIGHT_RATIO;
+    state.chase = {
+      // 鼻先（魚の側の端）が BOSS3_START_GAP 先に来るように置く
+      pos: vec2(CONFIG.BOSS3_START_GAP + r, 0),
+      r: r,
+      h: h,
+      hp: CONFIG.BOSS3_HP,
+      phase: 0,
+      alive: true,
+      cooldown: 0,
+      knockLeft: 0,
+      knockGap: 0,
+      flash: 0,
+      lapBase: 0,
+      lapsInPhase: 0,
+      lastPattern: -1,
+      lastMirror: false,
+      pending: [],
+      forcePattern: null,
+      forceMirror: null,
+    };
+    // 海流の入れ物は、ステージのデータの配列そのものを使わない（ゲームの中で足していくため）
+    state.gim.currents = [];
+    // 最初から見えている物は、湧く演出なしで出す
+    fillChaseLaps();
+    revealChase(true);
+  }
+
+  // サメの鼻先（魚の側の端）の x
+  function chaseNoseX() {
+    return state.chase.pos.x - state.chase.r;
+  }
+
+  // 次の周の配置を選ぶ。段階の最初の周は BOSS3_FIRST_LAP_PATTERN、その後はくじ（前の周と同じ配置・同じ向きは続けない）
+  function pickChasePattern() {
+    const c = state.chase;
+    const patterns = currentStage().chase.def.phases[c.phase];
+    let index = Math.floor(Math.random() * patterns.length);
+    let mirror = Math.random() < CONFIG.BOSS3_MIRROR_CHANCE;
+    if (c.lapsInPhase === 0 && CONFIG.BOSS3_FIRST_LAP_PATTERN >= 0) {
+      index = CONFIG.BOSS3_FIRST_LAP_PATTERN;
+      mirror = false;
+    } else {
+      while (index === c.lastPattern && mirror === c.lastMirror) {
+        index = Math.floor(Math.random() * patterns.length);
+        mirror = Math.random() < CONFIG.BOSS3_MIRROR_CHANCE;
+      }
+    }
+    if (c.forcePattern !== null) {
+      index = c.forcePattern;
+    }
+    if (c.forceMirror !== null) {
+      mirror = c.forceMirror;
+    }
+    c.lastPattern = index;
+    c.lastMirror = mirror;
+    return { pattern: patterns[index], mirror: mirror };
+  }
+
+  // サメの少し先まで、周の配置を順番待ち（pending）に積む
+  function fillChaseLaps() {
+    const c = state.chase;
+    const stage = currentStage();
+    const def = stage.chase.def;
+    const k = CONFIG.BOSS3_SCALE;
+    while (c.lapBase - def.fishX * k < chaseNoseX() + def.lapLength * k) {
+      const pick = pickChasePattern();
+      const base = c.lapBase;
+      // 絵の単位の点 → ゲームの座標。mirror の時は上下を反転する
+      const at = function (q) {
+        let y = q[1];
+        if (pick.mirror) {
+          y = def.corridorHeight - y;
+        }
+        return vec2(base + (q[0] - def.fishX) * k, (y - def.corridorHeight / 2) * k);
+      };
+      for (const q of pick.pattern.zako) {
+        const p = at(q);
+        c.pending.push({ kind: 'zako', pos: p, revealX: p.x + CONFIG.ENEMY_RADIUS });
+      }
+      for (const q of pick.pattern.urchins) {
+        const p = at(q);
+        c.pending.push({ kind: 'urchin', pos: p, revealX: p.x + CONFIG.URCHIN_RADIUS + CONFIG.URCHIN_SPINE_LENGTH });
+      }
+      for (const cur of pick.pattern.currents) {
+        const b = at(cur.b);
+        // 海流は、終わりの端までサメが通り過ぎてから帯ごと出す（途中まで出た帯が伸びて見えないように）
+        c.pending.push({ kind: 'current', a: at(cur.a), b: b, width: cur.width * k, revealX: b.x });
+      }
+      c.lapBase += def.lapLength * k;
+      c.lapsInPhase++;
+    }
+  }
+
+  // 順番待ちの物のうち、サメの鼻先が通り過ぎた物を出す。instant の時は湧く演出なし（ステージの始まり）
+  function revealChase(instant) {
+    const c = state.chase;
+    const limit = chaseNoseX() - CONFIG.BOSS3_REVEAL_MARGIN;
+    const rest = [];
+    for (const item of c.pending) {
+      if (item.revealX > limit) {
+        rest.push(item);
+        continue;
+      }
+      if (item.kind === 'zako') {
+        let spawnAge = 0;
+        if (instant) {
+          spawnAge = CONFIG.ROOM_SPAWN_FADE_TIME;
+        }
+        state.enemies.push({ pos: item.pos, alive: true, flash: 0, spawnAge: spawnAge, bumpTouch: false });
+      }
+      if (item.kind === 'urchin') {
+        state.gim.urchins.push({ pos: item.pos, wallNormal: null, touching: false, zapAt: -Infinity, spines: urchinSpines(null, state.gim.urchins.length) });
+      }
+      if (item.kind === 'current') {
+        state.gim.currents.push({ a: item.a, b: item.b, width: item.width });
+      }
+    }
+    c.pending = rest;
+  }
+
+  // 魚よりずっと後ろへ行った物を消す
+  function cleanupChase() {
+    const limit = state.fish.pos.x - CONFIG.BOSS3_CLEANUP_DIST;
+    state.enemies = state.enemies.filter(function (e) {
+      return e.pos.x >= limit;
+    });
+    state.gim.urchins = state.gim.urchins.filter(function (u) {
+      return u.pos.x >= limit;
+    });
+    state.gim.currents = state.gim.currents.filter(function (cur) {
+      return cur.b.x >= limit;
+    });
+  }
+
+  function updateChase(dt) {
+    const c = state.chase;
+    if (c === null || !c.alive) {
+      return;
+    }
+    const fish = state.fish;
+    if (c.flash > 0) {
+      c.flash -= dt;
+    }
+    if (c.cooldown > 0) {
+      c.cooldown -= dt;
+    }
+    // 下がる。弾かれている間は、そのぶんを上乗せする
+    let speed = CONFIG.BOSS3_SHARK_SPEEDS[c.phase];
+    if (c.knockLeft > 0) {
+      speed += c.knockGap / CONFIG.BOSS3_KNOCK_TIME;
+      c.knockLeft -= dt;
+    }
+    c.pos.x += speed * dt;
+    // 離れすぎたら待つ
+    const farthest = fish.pos.x + CONFIG.BOSS3_MAX_GAP + c.r;
+    if (c.pos.x > farthest) {
+      c.pos.x = farthest;
+    }
+    fillChaseLaps();
+    revealChase(false);
+    cleanupChase();
+    // 湧いている途中の雑魚の時間を進める（ボス戦の部屋と同じ。湧き終わるまでは薄く、当たり判定なし）
+    for (const enemy of state.enemies) {
+      if (enemy.spawnAge < CONFIG.ROOM_SPAWN_FADE_TIME) {
+        enemy.spawnAge += dt;
+      }
+    }
+    // 当たり。胴の楕円を魚の半径ぶん広げた中に、魚の中心が入ったら突撃
+    if (c.cooldown > 0) {
+      return;
+    }
+    const nx = (fish.pos.x - c.pos.x) / (c.r + CONFIG.FISH_RADIUS);
+    const ny = (fish.pos.y - c.pos.y) / (c.h + CONFIG.FISH_RADIUS);
+    if (nx * nx + ny * ny <= 1) {
+      hitChaseShark();
+    }
+  }
+
+  // サメに突撃した瞬間。残りの回数を減らし、最後なら倒す。まだなら弾き飛ばして次の段階へ
+  function hitChaseShark() {
+    const c = state.chase;
+    const fish = state.fish;
+    const hitPoint = vec2(chaseNoseX(), clamp(fish.pos.y, c.pos.y - c.h, c.pos.y + c.h));
+    c.hp--;
+    c.flash = CONFIG.BOSS3_HIT_FLASH;
+    fish.flash = CONFIG.FLASH_DURATION;
+    state.stats.chaseHits.push(state.gameTime);
+    if (c.hp <= 0) {
+      // 倒した。ゴールの壁を割った時と同じ流れ（タイムを止めて、少し待ってからクリア）に、ボスを倒した時の特大の演出を重ねる
+      c.alive = false;
+      state.goalBrokenAt = state.realTime;
+      state.timeStopped = true;
+      state.clearTime = state.gameTime;
+      state.hitstop = CONFIG.BOSS3_DEATH_HITSTOP;
+      state.shake = CONFIG.BOSS_DEATH_SHAKE_TIME;
+      state.shakeDuration = CONFIG.BOSS_DEATH_SHAKE_TIME;
+      state.shakeAmp = CONFIG.BOSS_DEATH_SHAKE;
+      state.screenFlash = CONFIG.BOSS_DEATH_FLASH;
+      state.screenFlashMax = CONFIG.BOSS_DEATH_FLASH;
+      spawnBurstFx(hitPoint, CONFIG.HIT_FX_SCALE_BOSS_DEATH);
+      spawnBurstFx(c.pos, CONFIG.HIT_FX_SCALE_BOSS_DEATH);
+      return;
+    }
+    // 何回目に当てたか（0 から）。ヒットストップと揺れは回を重ねるごとに大きくする
+    const hitIndex = Math.min(c.phase, CONFIG.BOSS3_HIT_HITSTOP.length - 1);
+    state.hitstop = CONFIG.BOSS3_HIT_HITSTOP[hitIndex];
+    state.shake = CONFIG.BOSS3_HIT_SHAKE_TIME;
+    state.shakeDuration = CONFIG.BOSS3_HIT_SHAKE_TIME;
+    state.shakeAmp = CONFIG.BOSS3_HIT_SHAKE[hitIndex];
+    spawnBurstFx(hitPoint, CONFIG.HIT_FX_SCALE_BOSS_HIT);
+    c.phase++;
+    c.cooldown = CONFIG.BOSS3_HIT_COOLDOWN;
+    c.knockLeft = CONFIG.BOSS3_KNOCK_TIME;
+    c.knockGap = CONFIG.BOSS3_KNOCK_GAP[hitIndex];
+    // まだ出していない物は捨てて、次の段階の配置を魚の少し先から置き直す（もう見えている物は消さない）
+    c.pending = [];
+    c.lapBase = fish.pos.x + CONFIG.BOSS3_PHASE_LEAD;
+    c.lapsInPhase = 0;
+    c.lastPattern = -1;
+  }
+
   function breakGoalWall(w) {
     const fish = state.fish;
     w.alive = false;
@@ -6811,7 +7148,12 @@ function createGame() {
     let clear = false;
     if (stage.goalWall) {
       // ゴールが壁のステージ（v106）：突き破ってから GOAL_CLEAR_DELAY たったらクリア
-      if (state.goalBrokenAt >= 0 && state.realTime - state.goalBrokenAt >= CONFIG.GOAL_CLEAR_DELAY) {
+      // サメを追うステージ（v122）は、倒した演出を見せるぶん長く待つ
+      let clearDelay = CONFIG.GOAL_CLEAR_DELAY;
+      if (stage.chase) {
+        clearDelay = CONFIG.BOSS3_CLEAR_DELAY;
+      }
+      if (state.goalBrokenAt >= 0 && state.realTime - state.goalBrokenAt >= clearDelay) {
         clear = true;
       }
     } else if (stage.type === 'zako') {
@@ -7339,6 +7681,7 @@ function createGame() {
       updateBreakables(gameDt);
       updateFish(gameDt);
       updateGimmicks(gameDt);
+      updateChase(gameDt);
       updateBoss(gameDt);
       updateRoom(gameDt);
       updateSpeedLines(gameDt);
@@ -9270,6 +9613,51 @@ function createRenderer(game, canvas) {
     ctx.lineJoin = 'miter';
   }
 
+  // 追うステージのサメ（v122）を、ボスのサメの絵（drawShark）で描くための、ボスと同じ形の入れ物。向きはいつも魚の方（左）
+  function chaseSharkAsBoss(c) {
+    return { kind: 'shark', pos: c.pos, facing: Math.PI, hp: c.hp, maxHp: CONFIG.BOSS3_HP, flash: c.flash, mouth: 0, inflate: 0, alive: c.alive };
+  }
+
+  // 追うステージのサメ。ボスのサメの絵を、胴の大きさ（c.r）に合わせて拡大して描く
+  function drawChaseShark(state) {
+    const c = state.chase;
+    if (c === null || !c.alive) {
+      return;
+    }
+    const boss = chaseSharkAsBoss(c);
+    const k = c.r / bossRadius(boss);
+    ctx.save();
+    ctx.translate(c.pos.x, c.pos.y);
+    ctx.scale(k, k);
+    ctx.translate(-c.pos.x, -c.pos.y);
+    drawShark(boss, state.realTime);
+    ctx.restore();
+  }
+
+  // サメの残りの回数（v122）。画面の上の真ん中に丸を並べる。残っているぶんは塗り、当てたぶんは輪だけ
+  function drawChaseHp(state, w, h) {
+    const c = state.chase;
+    if (c === null) {
+      return;
+    }
+    const radius = h * CONFIG.BOSS3_HP_PIP_RADIUS;
+    const gap = h * CONFIG.BOSS3_HP_PIP_GAP;
+    const cx = w * CONFIG.BOSS3_HP_PIP_POS.x;
+    const cy = h * CONFIG.BOSS3_HP_PIP_POS.y;
+    for (let i = 0; i < CONFIG.BOSS3_HP; i++) {
+      const x = cx + (i - (CONFIG.BOSS3_HP - 1) / 2) * gap;
+      ctx.beginPath();
+      ctx.arc(x, cy, radius, 0, TAU);
+      if (i < c.hp) {
+        ctx.fillStyle = colors.bossMarker;
+        ctx.fill();
+      }
+      ctx.strokeStyle = colors.flash;
+      ctx.lineWidth = Math.max(1, radius * 0.25);
+      ctx.stroke();
+    }
+  }
+
   function drawBossMarker(boss, camX, camY, scale, w, h) {
     // ボスの位置を画面の座標に直す
     const bx = (boss.pos.x - camX) * scale;
@@ -10019,6 +10407,7 @@ function createRenderer(game, canvas) {
       drawEnemy(enemy);
     }
     drawBoss(state.boss, state.realTime);
+    drawChaseShark(state);
     // 魚の後ろ側の演出
     drawSwimParticles(state);
     // 白いらせんの線（drawSlash）とドリルの帯（drawBands）は、回転エフェクトの絵に置き換えたので描かない
@@ -10082,6 +10471,13 @@ function createRenderer(game, canvas) {
     // 画面外のボスの目印。画面の座標で描くので、カメラを戻した後に描く
     if (stage.type === 'boss' && state.boss.alive) {
       drawBossMarker(state.boss, camX - shakeX, camY - shakeY, scale, w, h);
+    }
+    // 追うステージのサメ（v122）。画面の外にいる間は同じ目印を出し、残りの回数を上に出す
+    if (state.chase !== null) {
+      if (state.chase.alive) {
+        drawBossMarker(chaseSharkAsBoss(state.chase), camX - shakeX, camY - shakeY, scale, w, h);
+      }
+      drawChaseHp(state, w, h);
     }
     // 崩落。瓦礫と岩を画面の座標で描き、その上から真っ暗になるまで暗くする
     drawRubble(state, scale);
