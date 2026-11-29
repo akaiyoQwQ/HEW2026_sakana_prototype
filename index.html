@@ -68,7 +68,8 @@
     --jelly: #f29cc8;       /* クラゲ */
     --bottle: #6fbf73;      /* ゴミのビン */
     --bag: #f4f4f4;         /* ゴミのビニール袋 */
-    --current: #c9efff;     /* 海流の帯と線 */
+    --current: #c9efff;     /* 海流の帯 */
+    --current-line: #ffffff; /* 海流のふち・矢印・波（v119） */
     --vent: #ff8a3d;        /* 火山口の噴き上げと泡 */
     --blast-heat: #ffb347;  /* 噴射口の熱の柱（噴いている間） */
     --blast-warn: #ff3b2f;  /* 噴射口の口が噴く直前に赤く光る色 */
@@ -1352,10 +1353,20 @@ const CONFIG = {
   CURRENT_PUSH: 350,            // px/秒。海流が流れの向きへ押す速さ
   CURRENT_BOOST: 250,           // px/秒。海流に乗っている間、魚の速さに足す量
   CURRENT_EXIT_DECAY_TIME: 1.5, // 秒。海流から出た後、足していた速さ（海流ぶん）を一定の速さで減らして0にするまでの時間。押す力は出たらすぐ止める
-  CURRENT_DRAW_ALPHA: 0.25,     // 海流と火山口の帯の濃さ
-  CURRENT_DASH_WIDTH: 6,        // px。流れの向きへ動く線の太さ
-  CURRENT_DASH_LENGTH: 70,      // px。線の長さ
-  CURRENT_DASH_GAP: 180,        // px。線の間隔
+  CURRENT_DRAW_ALPHA: 0.25,     // 火山口の帯の濃さ（v119 から海流の帯は CURRENT_BAND_ALPHA。火山口の見た目を変えないために分けた）
+  // ===== 海流の見た目（v119）。すける帯に、白いふち・流れの向きへ動く白い矢印・白い波 =====
+  CURRENT_BAND_ALPHA: 0.35,     // 0〜1。帯の濃さ（v118 までは CURRENT_DRAW_ALPHA の 0.25。背景に溶けて見づらかったので少し濃く）
+  CURRENT_EDGE_WIDTH: 6,        // px。帯の上下のふちの白い線の太さ。0 でふちなし
+  CURRENT_ARROW_SIZE: 70,       // px。矢印（くの字）の腕の長さ。帯が細い時は帯の幅の 0.35 倍までに縮める（はみ出さないように）
+  CURRENT_ARROW_GAP: 260,       // px。矢印の間隔
+  CURRENT_ARROW_WIDTH: 8,       // px。矢印の線の太さ
+  CURRENT_WAVE_ROWS: [-0.55, 0.55], // 波の列の位置。帯の幅の半分に対する割合（-1 が上のふち、1 が下のふち）
+  CURRENT_WAVE_GAP: 360,        // px。同じ列の波と波の間隔
+  CURRENT_WAVE_LENGTH: 200,     // px。波1本の長さ
+  CURRENT_WAVE_PERIOD: 100,     // px。波のうねり1周期の長さ
+  CURRENT_WAVE_AMP: 9,          // px。うねりの振れ幅
+  CURRENT_WAVE_WIDTH: 5,        // px。波の線の太さ
+  CURRENT_WAVE_SPEED: 1.3,      // 倍。波が流れる速さ（CURRENT_PUSH の何倍か）。矢印（CURRENT_PUSH と同じ速さ）より少し速くして、水が流れて見えるように
   VENT_FORCE: 2400,             // px/秒²。火山口が押し上げる強さ（上向きの速さがたまる量）
   VENT_MAX_SPEED: 1600,         // px/秒。押し上げられる速さの上限
   VENT_DECAY: 1500,             // px/秒²。範囲から出たあと、押し上げる速さが抜ける量
@@ -2368,24 +2379,26 @@ const SKETCH_B2 = {
   startDeg: 0,
   top: [[78, 151.5], [225, 152], [288, 153], [295, 155], [305, 159.5], [312, 162.5], [380, 162.5], [390, 155], [405, 152.5], [415, 151.2], [500, 150], [520, 148.7], [590, 148.7], [605, 150.5], [615, 153], [625, 158], [630, 163], [637, 165.5], [670, 165.5], [680, 162.5], [690, 157], [700, 154.5], [720, 151.5], [750, 150], [1090, 150.5], [1100, 155], [1125, 161], [1150, 171], [1175, 182.5], [1200, 199.5], [1225, 212.5], [1250, 218], [1290, 225.5], [1300, 229], [1320, 234], [1350, 236], [1400, 241], [1440, 240.5], [1530, 240], [1540, 239], [2385, 240], [2395, 247], [2410, 252], [2420, 262], [2445, 265.5], [2520, 270]],
   bottom: [[83, 186], [200, 185.5], [250, 186], [285, 188], [292, 186], [300, 182], [310, 180], [365, 180], [375, 184], [380, 181.5], [390, 186], [400, 189.5], [420, 191], [450, 192.5], [530, 192.8], [550, 194], [615, 194], [620, 191], [625, 187], [635, 183], [645, 180.5], [655, 180], [670, 181.5], [680, 185], [690, 190], [700, 193], [720, 197], [730, 199], [780, 200], [1060, 200.5], [1080, 210], [1120, 229], [1160, 247.5], [1200, 262.5], [1230, 275], [1260, 282.5], [1300, 297.5], [1330, 305], [1380, 310], [1425, 312], [1480, 313], [2395, 312.5], [2405, 306], [2420, 300], [2435, 295], [2445, 292], [2520, 292]],
-  // 雑魚。②の部屋 3体（v118 の直しで5体→3体）、③の帯 1体、⑤ 3体、⑥ラストの連続 8体
-  enemies: [[407, 169], [467, 170], [613.5, 171], [1014.5, 193.7], [1928, 297], [2007, 289], [2094, 276], [2242.5, 278], [2325, 278], [2349, 278], [2373, 278], [2400, 278], [2423, 278], [2443, 278], [2465, 278]],
+  // 雑魚。②の部屋 3体、③の帯 1体、⑤ 3体、⑥ラストの連続 8体。③の帯の雑魚（4番目）と⑤の下の帯の雑魚（5番目）は、v119 で帯の真ん中の高さに合わせた
+  enemies: [[407, 169], [467, 170], [613.5, 171], [1014.5, 190], [1928, 298.5], [2007, 289], [2094, 276], [2242.5, 278], [2325, 278], [2349, 278], [2373, 278], [2400, 278], [2423, 278], [2443, 278], [2465, 278]],
   urchinsWall: [],
-  // ウニは全部、絵の位置のまま浮かべる（壁に張り付けない。形も間隔も絵のとおりにするため）
-  urchinsFree: [[978, 165], [1045, 163], [1078, 165], [1116, 177.5], [1140, 187.5], [1172.5, 199], [1197.5, 211], [1229, 225], [1262.5, 234], [1437.5, 251], [1437.5, 300], [1659, 272], [1659, 300], [1902, 256], [1900, 276], [2097, 254], [2093, 298], [2245, 256], [2320, 256], [2344, 256], [2370, 255], [2392.5, 259], [2245, 299], [2322.5, 300], [2350, 301], [2380, 302.5], [2402.5, 297.5]],
+  // ウニは全部、絵の位置のまま浮かべる（壁に張り付けない。形も間隔も絵のとおりにするため）。
+  // v119：⑤で上下のウニのすき間をすり抜けられないように、x 1659 の列に1個足して下を 300→302、x 1901 の列に1個足して上を 256→250、
+  // x 2095 の上下を 254→251.5・298→301 にした（魚が当たらずに通るには、ウニの中心から 107.5px、壁から 32px 離れる必要がある。それより狭くした）
+  urchinsFree: [[978, 165], [1045, 163], [1078, 165], [1116, 177.5], [1140, 187.5], [1172.5, 199], [1197.5, 211], [1229, 225], [1262.5, 234], [1437.5, 251], [1437.5, 300], [1659, 272], [1659, 286], [1659, 302], [1901, 250], [1901, 263], [1901, 276], [2097, 251.5], [2093, 301], [2245, 256], [2320, 256], [2344, 256], [2370, 255], [2392.5, 259], [2245, 299], [2322.5, 300], [2350, 301], [2380, 302.5], [2402.5, 297.5]],
   // 海流。a から b へ流れる帯（幅 width）。全部左から右
   currents: [
     { a: [291, 171], b: [390, 171], width: 12 }, // ①のくびれ（ちょい出し）
-    { a: [530, 170.5], b: [573, 170.5], width: 10 }, // ②の部屋の真ん中（しれっと示唆）
+    { a: [530, 170.5], b: [573, 170.5], width: 30 }, // ②の部屋の真ん中（しれっと示唆。v119 で幅 10→30）
     { a: [625, 172], b: [692, 172], width: 10 }, // ②の出口のくびれ
     { a: [765, 165], b: [836, 165], width: 16 }, // ③の上の短い帯
     { a: [895, 190], b: [1070, 190], width: 18 }, // ③の下の帯（雑魚1体）
-    { a: [1070, 195], b: [1245, 265], width: 18 }, // ④の斜めの帯
-    { a: [1245, 268], b: [1440, 272], width: 16 }, // ④から⑤へつなぐ帯
-    { a: [1545, 251], b: [1700, 251], width: 13 }, // ⑤の上の帯
-    { a: [1742, 296], b: [1965, 296], width: 18 }, // ⑤の下の帯（雑魚1体）
-    { a: [2078, 277], b: [2210, 277], width: 15 }, // ⑤の真ん中の帯（雑魚1体）
-    { a: [2225, 278], b: [2420, 278], width: 16, toGoal: true }, // ⑥ゴール前。b は向きだけに使い、終わりはゴールの壁の手前の面（v118）
+    { a: [1071.9, 190.4], b: [1246.9, 260.4], width: 36 }, // ④の斜めの帯（v119 で幅 18→36。上はウニのトゲの先、下は床まで）
+    { a: [1245, 275.5], b: [1440, 275.5], width: 32.8 }, // ⑤の入口（v119 で上下のウニのトゲの先から先まで）
+    { a: [1445.6, 252], b: [1700, 252], width: 24 }, // ⑤の上の帯（v119 で手前のウニまで伸ばし、天井から x 1659 のウニの列の上のトゲの先まで）
+    { a: [1667.1, 298.5], b: [1965, 298.5], width: 29 }, // ⑤の下の帯（v119 で手前のウニまで伸ばし、x 1901 のウニの列の下のトゲの先から床まで。雑魚1体）
+    { a: [2078, 276.25], b: [2210, 276.25], width: 33.3 }, // ⑤の真ん中の帯（v119 で上下のウニのトゲの先から先まで。雑魚1体）
+    { a: [2225, 278], b: [2420, 278], width: 22, toGoal: true }, // ⑥ゴール前（v119 で幅 16→22。上下のウニのトゲの先から先まで）。b は向きだけに使い、終わりはゴールの壁の手前の面
   ],
   // ⑥ラストの連続 8体（enemies の番号、両端を含む）を、高さ rowY（絵の座標）に一直線にそろえる
   centerRow: [7, 14],
@@ -2866,7 +2879,7 @@ const STAGES_NORMAL = [
 // 新ステージ組（v106）。今はステージ1だけ。回転アタックとドリフトは使えない（ボスを倒すごとに解放していく予定）
 // 制限時間は、何も倒さないボットのタイム（SKETCH_B1_BOT_TIME）の SKETCH_B_TIME_RATE 倍。ほかのステージ（約1.5倍）よりかなりゆるい
 const SKETCH_B1_BOT_TIME = 31.2; // 秒。何も倒さないボットがゴールの壁を突き破るまでのタイム（v116 で②を消して測り直し。v113 は 33.9）。制限時間は 31.2 × 2.5 = 78 秒
-const SKETCH_B2_BOT_TIME = 28.63; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v118 で測った）。制限時間は 28.63 × 2.5 ≒ 71.6 秒
+const SKETCH_B2_BOT_TIME = 27.3; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v119 で海流の幅を変えて測り直し。v118 は 28.63）。制限時間は 27.3 × 2.5 ≒ 68.3 秒
 const STAGES_FRESH = [
   wallStage(SKETCH_B1, { label: 'STAGE 1', timeLimit: SKETCH_B1_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
   // ステージ2（v118）。回転とドリフトはまだ封じる（ボスを倒して解放する予定のため）
@@ -7602,6 +7615,7 @@ function createRenderer(game, canvas) {
     bottle: token('--bottle'),
     bag: token('--bag'),
     current: token('--current'),
+    currentLine: token('--current-line'),
     vent: token('--vent'),
     blastHeat: token('--blast-heat'),
     blastWarn: token('--blast-warn'),
@@ -10132,35 +10146,105 @@ function createRenderer(game, canvas) {
     ctx.restore();
   }
 
+  // 海流1本（v119）。すける帯・白いふち・流れの向きへ動く白い矢印（くの字）と白い波
+  function drawCurrent(cur, t) {
+    const len = Math.hypot(cur.b.x - cur.a.x, cur.b.y - cur.a.y);
+    // 流れの向き u と、それに直角な向き n（帯の幅の向き）
+    const ux = (cur.b.x - cur.a.x) / len;
+    const uy = (cur.b.y - cur.a.y) / len;
+    const nx = -uy;
+    const ny = ux;
+    const half = cur.width / 2;
+    // 帯
+    ctx.globalAlpha = CONFIG.CURRENT_BAND_ALPHA;
+    ctx.fillStyle = colors.current;
+    ctx.beginPath();
+    ctx.moveTo(cur.a.x + nx * half, cur.a.y + ny * half);
+    ctx.lineTo(cur.b.x + nx * half, cur.b.y + ny * half);
+    ctx.lineTo(cur.b.x - nx * half, cur.b.y - ny * half);
+    ctx.lineTo(cur.a.x - nx * half, cur.a.y - ny * half);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = colors.currentLine;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // ふち。どこまでが海流かを分かりやすくする
+    if (CONFIG.CURRENT_EDGE_WIDTH > 0) {
+      ctx.lineWidth = CONFIG.CURRENT_EDGE_WIDTH;
+      for (const side of [1, -1]) {
+        ctx.beginPath();
+        ctx.moveTo(cur.a.x + nx * half * side, cur.a.y + ny * half * side);
+        ctx.lineTo(cur.b.x + nx * half * side, cur.b.y + ny * half * side);
+        ctx.stroke();
+      }
+    }
+    // 矢印。帯の真ん中に1列、押す速さ（CURRENT_PUSH）で流す
+    const arm = Math.min(CONFIG.CURRENT_ARROW_SIZE, cur.width * 0.35);
+    ctx.lineWidth = CONFIG.CURRENT_ARROW_WIDTH;
+    const arrowOffset = (t * CONFIG.CURRENT_PUSH) % CONFIG.CURRENT_ARROW_GAP;
+    for (let s = arrowOffset + arm; s < len; s += CONFIG.CURRENT_ARROW_GAP) {
+      // 先の点（くの字のとがった所）が s。腕は流れと逆へ arm、横へ ±arm
+      const tipX = cur.a.x + ux * s;
+      const tipY = cur.a.y + uy * s;
+      ctx.beginPath();
+      ctx.moveTo(tipX - ux * arm + nx * arm, tipY - uy * arm + ny * arm);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(tipX - ux * arm - nx * arm, tipY - uy * arm - ny * arm);
+      ctx.stroke();
+    }
+    // 波。帯の上下に1列ずつ。うねりの形ごと流れの向きへ流す（列ごとに半分ずらして、そろって見えないようにする）
+    ctx.lineWidth = CONFIG.CURRENT_WAVE_WIDTH;
+    const flow = t * CONFIG.CURRENT_PUSH * CONFIG.CURRENT_WAVE_SPEED;
+    const waveStep = CONFIG.CURRENT_WAVE_PERIOD / 12;
+    CONFIG.CURRENT_WAVE_ROWS.forEach(function (row, rowIndex) {
+      const offset = (flow + rowIndex * CONFIG.CURRENT_WAVE_GAP / 2) % CONFIG.CURRENT_WAVE_GAP;
+      for (let start = offset - CONFIG.CURRENT_WAVE_GAP; start < len; start += CONFIG.CURRENT_WAVE_GAP) {
+        ctx.beginPath();
+        let started = false;
+        for (let q = 0; q <= CONFIG.CURRENT_WAVE_LENGTH; q += waveStep) {
+          const s = start + q;
+          // 帯の始まりより前と終わりより後は描かない
+          if (s < 0 || s > len) {
+            continue;
+          }
+          const wave = Math.sin((s - flow) / CONFIG.CURRENT_WAVE_PERIOD * TAU) * CONFIG.CURRENT_WAVE_AMP;
+          const off = half * row + wave;
+          const x = cur.a.x + ux * s + nx * off;
+          const y = cur.a.y + uy * s + ny * off;
+          if (started) {
+            ctx.lineTo(x, y);
+          } else {
+            ctx.moveTo(x, y);
+            started = true;
+          }
+        }
+        ctx.stroke();
+      }
+    });
+  }
+
   function drawGimmicks(state, stage, left) {
     const g = state.gim;
     const t = state.realTime;
-    // 海流：薄い帯と、流れの向きへ動く短い線
-    for (const cur of g.currents) {
-      const len = Math.hypot(cur.b.x - cur.a.x, cur.b.y - cur.a.y);
-      const ux = (cur.b.x - cur.a.x) / len;
-      const uy = (cur.b.y - cur.a.y) / len;
-      ctx.globalAlpha = CONFIG.CURRENT_DRAW_ALPHA;
-      ctx.strokeStyle = colors.current;
-      ctx.lineCap = 'round';
-      ctx.lineWidth = cur.width;
-      ctx.beginPath();
-      ctx.moveTo(cur.a.x, cur.a.y);
-      ctx.lineTo(cur.b.x, cur.b.y);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = CONFIG.CURRENT_DASH_WIDTH;
-      const offset = (t * CONFIG.CURRENT_PUSH) % CONFIG.CURRENT_DASH_GAP;
-      for (let s = offset; s < len; s += CONFIG.CURRENT_DASH_GAP) {
-        for (const side of [-0.25, 0.25]) {
-          const px = cur.a.x + ux * s - uy * cur.width * side;
-          const py = cur.a.y + uy * s + ux * cur.width * side;
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px + ux * CONFIG.CURRENT_DASH_LENGTH, py + uy * CONFIG.CURRENT_DASH_LENGTH);
-          ctx.stroke();
+    // 海流（v119）。水の中だけに描く（帯が壁にかかる所は描かない）
+    if (g.currents.length > 0) {
+      ctx.save();
+      if (stage.water) {
+        ctx.beginPath();
+        for (const ring of stage.water) {
+          ctx.moveTo(ring[0].x, ring[0].y);
+          for (let i = 1; i < ring.length; i++) {
+            ctx.lineTo(ring[i].x, ring[i].y);
+          }
+          ctx.closePath();
         }
+        ctx.clip('evenodd');
       }
+      for (const cur of g.currents) {
+        drawCurrent(cur, t);
+      }
+      ctx.restore();
     }
     // 火山口：床の盛り上がりと、上へのぼる泡の柱
     for (const v of g.vents) {
