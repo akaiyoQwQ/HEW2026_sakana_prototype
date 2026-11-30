@@ -1529,7 +1529,10 @@ const CONFIG = {
   CAMERA_ZOOM_MAX: 1.6,         // 倍。速さ CAMERA_ZOOM_SPEED_FULL の時の引き具合（1.6 なら縦 720 → 1152）。上限ではなく、それより速ければ同じ比率でさらに引く（v92）
   CAMERA_ZOOM_OUT_RATE: 3,      // 1/秒。引く時に目標の引き具合へ近づく速さ。大きいほどすぐ引く
   CAMERA_ZOOM_IN_RATE: 1.2,     // 1/秒。戻る時の速さ。引く時より遅くして、速さの細かい上下でカメラが出入りしないようにする
-  CAMERA_LEAD: 160,             // px。魚の進行方向側にカメラをずらす量。先が見えるようにする
+  CAMERA_LEAD: 160,             // px。魚の進行方向側にカメラをずらす量（止まっていてもこれだけ先を見せる）
+  CAMERA_LEAD_TIME: 0.1,        // 秒。速いほど先を多く見せる（v129）。今の速さでこの秒数に進む距離を、ずらす量に足す。0 にすると足さない
+  CAMERA_LEAD_MAX_RATIO: 0.5,   // 0〜1。魚が画面の真ん中からずれる量の上限。画面に映る範囲の半分（横は幅、縦は高さ）に対する割合。
+                                // 速いとカメラが引いて映る範囲が広がるので、px ではなく割合で決める
   CAMERA_FOLLOW: 6,             // 1/秒。カメラが魚に追いつく速さ。大きいほどぴったり追う
   GRID_SPACING: 200,            // px。背景の縦線（上下にスクロールするステージでは横線も）の間隔。速度感を出すため
   GRID_ALPHA: 0.08,             // 0〜1。背景の格子の濃さ。コンセプトアートには格子がないので、速度感が残るぎりぎりまで薄くする
@@ -3304,6 +3307,24 @@ function steerDecay(f, aligned, dt) {
     // 猶予が切れた瞬間の量を覚える。量に関係なく INPUT_DECAY_TIME で0に戻すため
     f.inputDecayFrom = f.inputSpeed;
   }
+}
+
+// カメラが見る点を、魚から進む向きへどれだけ先に置くか（v129）。speed 今の速さ / angle 進む向き / viewSize 画面に映る範囲（ステージの単位）/ follow 追う速さ。
+// 画面の上で魚を真ん中からずらしたい量は「CAMERA_LEAD ＋ 速さ × CAMERA_LEAD_TIME」。上限は映る範囲の半分の CAMERA_LEAD_MAX_RATIO 倍
+// （横と縦で半分の長さが違うので、進む向きに合わせた楕円で止める）。
+// カメラは目標へ遅れて追うので、追いついた状態でも「速さ ÷ follow」だけ後ろに残る。そのぶんを足して打ち消す
+// （足さないと、速いほど魚が進む側へ寄って先が見えなくなる。v128 までは速さ 960 を超えるとそうなっていた）
+function cameraLeadDistance(speed, angle, viewSize, follow) {
+  let offset = CONFIG.CAMERA_LEAD + speed * CONFIG.CAMERA_LEAD_TIME;
+  const capX = viewSize.x / 2 * CONFIG.CAMERA_LEAD_MAX_RATIO;
+  const capY = viewSize.y / 2 * CONFIG.CAMERA_LEAD_MAX_RATIO;
+  const c = Math.cos(angle) / capX;
+  const sn = Math.sin(angle) / capY;
+  const cap = 1 / Math.sqrt(c * c + sn * sn);
+  if (offset > cap) {
+    offset = cap;
+  }
+  return offset + speed / follow;
 }
 
 // カメラの中心 cam を、目標 (tx, ty) へ follow（1/秒）の速さでなめらかに寄せる
@@ -7573,8 +7594,10 @@ function createGame() {
     // カメラ。進行方向の先を見せつつ、なめらかに追う
     // 縦も進む向きの先を見せる
     // 先を見せるのは進む向き。ドリフトで横滑りしている間は、滑っていく先を映す
-    let targetX = fish.pos.x + Math.cos(fish.moveAngle) * CONFIG.CAMERA_LEAD;
-    let targetY = fish.pos.y + Math.sin(fish.moveAngle) * CONFIG.CAMERA_LEAD;
+    // v129：先へずらす量は速さで変える（速いほど先を多く見せ、カメラの遅れのぶんも打ち消す）
+    const lead = cameraLeadDistance(totalSpeed(), fish.moveAngle, state.viewSize, CONFIG.CAMERA_FOLLOW);
+    let targetX = fish.pos.x + Math.cos(fish.moveAngle) * lead;
+    let targetY = fish.pos.y + Math.sin(fish.moveAngle) * lead;
     let follow = CONFIG.CAMERA_FOLLOW;
     // ボスを倒した後のヒットストップの間は、倒した位置を真ん中に映す。終わったら魚の方へ戻る
     if (state.bossDownAt >= 0 && state.realTime - state.bossDownAt < CONFIG.BOSS_DEATH_HITSTOP) {
@@ -11641,7 +11664,10 @@ function start() {
     const moved = CONFIG.BASE_SPEED + fish.inputSpeed;
     fish.pos.x += Math.cos(fish.angle) * moved * dt;
     fish.pos.y += Math.sin(fish.angle) * moved * dt;
-    cameraFollowStep(demo.camera, fish.pos.x + Math.cos(fish.angle) * CONFIG.CAMERA_LEAD, fish.pos.y + Math.sin(fish.angle) * CONFIG.CAMERA_LEAD, CONFIG.CAMERA_FOLLOW, dt);
+    // 先へずらす量はゲームと同じ計算（v129）。映る範囲は、図の大きさを今の縮め方で割った広さ
+    const view = vec2(CONFIG.CHOICE_DEMO_SIZE.x / demoScale(demo), CONFIG.CHOICE_DEMO_SIZE.y / demoScale(demo));
+    const lead = cameraLeadDistance(moved, fish.angle, view, CONFIG.CAMERA_FOLLOW);
+    cameraFollowStep(demo.camera, fish.pos.x + Math.cos(fish.angle) * lead, fish.pos.y + Math.sin(fish.angle) * lead, CONFIG.CAMERA_FOLLOW, dt);
     demo.zoom = cameraZoomStep(demo.zoom, moved, dt);
   }
 
