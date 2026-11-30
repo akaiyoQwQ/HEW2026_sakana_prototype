@@ -1085,7 +1085,8 @@ const CONFIG = {
   BOSS3_HIT_FLASH: 0.3,         // 秒。当てた後にサメが白く光る時間
   BOSS3_DEATH_HITSTOP: 1.2,     // 秒。倒した瞬間のヒットストップ（当てた時より長く、いちばん派手に）
   BOSS3_CLEAR_DELAY: 2.2,       // 秒（実時間）。倒してからクリア表示を出すまで
-  BOSS3_PHASE_LEAD: 300,        // px。当てた後、次の段階の道を魚のどれだけ先から始めるか
+  BOSS3_PHASE_LEAD: 300,        // px。当てた後、次の段階の道を画面の右端のどれだけ先から始めるか（v132。前は魚の先。画面の中へ一度に出て理不尽だった）
+  BOSS3_SPAWN_SCREEN_MARGIN: 200, // px。物は、画面の右端からこれ以上外にある時だけ出す（v132）。サメが画面にいる間に通り過ぎた所の物は出さない
   BOSS3_REVEAL_MARGIN: 150,     // px。物は、サメの鼻先がこれだけ通り過ぎてから出す（サメの体の下から急に出てこないように）
   BOSS3_CLEANUP_DIST: 4000,     // px。魚よりこれだけ後ろへ行った物は消す（終わりなく続く道なので、ためこまないように）
   BOSS3_MIRROR_CHANCE: 0.5,     // 0〜1。配置を上下反転して出す割合
@@ -5505,38 +5506,48 @@ function createGame() {
       };
       for (const q of pick.pattern.zako) {
         const p = at(q);
-        c.pending.push({ kind: 'zako', pos: p, revealX: p.x + CONFIG.ENEMY_RADIUS });
+        c.pending.push({ kind: 'zako', pos: p, revealX: p.x + CONFIG.ENEMY_RADIUS, leftX: p.x - CONFIG.ENEMY_RADIUS });
       }
       for (const q of pick.pattern.urchins) {
         const p = at(q);
-        c.pending.push({ kind: 'urchin', pos: p, revealX: p.x + CONFIG.URCHIN_RADIUS + CONFIG.URCHIN_SPINE_LENGTH });
+        c.pending.push({ kind: 'urchin', pos: p, revealX: p.x + CONFIG.URCHIN_RADIUS + CONFIG.URCHIN_SPINE_LENGTH, leftX: p.x - CONFIG.URCHIN_RADIUS - CONFIG.URCHIN_SPINE_LENGTH });
       }
       for (const cur of pick.pattern.currents) {
+        const a = at(cur.a);
         const b = at(cur.b);
         // 海流は、終わりの端までサメが通り過ぎてから帯ごと出す（途中まで出た帯が伸びて見えないように）
-        c.pending.push({ kind: 'current', a: at(cur.a), b: b, width: cur.width * k, revealX: b.x });
+        c.pending.push({ kind: 'current', a: a, b: b, width: cur.width * k, revealX: b.x, leftX: Math.min(a.x, b.x) - cur.width * k / 2 });
       }
       c.lapBase += def.lapLength * k;
       c.lapsInPhase++;
     }
   }
 
-  // 順番待ちの物のうち、サメの鼻先が通り過ぎた物を出す。instant の時は湧く演出なし（ステージの始まり）
-  function revealChase(instant) {
+  // 画面の右端の x（ステージの座標）。state.viewSize は描画側が毎フレーム教える、画面に映る範囲
+  function chaseScreenRightX() {
+    return state.camera.x + state.viewSize.x / 2;
+  }
+
+  // 順番待ちの物のうち、サメの鼻先が通り過ぎた物を出す。
+  // 画面の中には出さない（v132）：物の左端が画面の右端から BOSS3_SPAWN_SCREEN_MARGIN 以上外にある時だけ出し、そうでない物は捨てる
+  // （サメが画面にいる時に、サメの顔の前へ急に物が出て避けられなかったため）。
+  // atStart の時（ステージの始まり）だけは、最初から置いてある物として、画面の中でも出す
+  function revealChase(atStart) {
     const c = state.chase;
     const limit = chaseNoseX() - CONFIG.BOSS3_REVEAL_MARGIN;
+    const screenLimit = chaseScreenRightX() + CONFIG.BOSS3_SPAWN_SCREEN_MARGIN;
     const rest = [];
     for (const item of c.pending) {
       if (item.revealX > limit) {
         rest.push(item);
         continue;
       }
+      if (!atStart && item.leftX < screenLimit) {
+        continue;
+      }
       if (item.kind === 'zako') {
-        let spawnAge = 0;
-        if (instant) {
-          spawnAge = CONFIG.ROOM_SPAWN_FADE_TIME;
-        }
-        state.enemies.push({ pos: item.pos, alive: true, flash: 0, spawnAge: spawnAge, bumpTouch: false });
+        // 画面の外で出すので、湧く演出（薄く出て当たり判定なし）はなし。最初から普通の状態
+        state.enemies.push({ pos: item.pos, alive: true, flash: 0, spawnAge: CONFIG.ROOM_SPAWN_FADE_TIME, bumpTouch: false });
       }
       if (item.kind === 'urchin') {
         state.gim.urchins.push({ pos: item.pos, wallNormal: null, touching: false, zapAt: -Infinity, spines: urchinSpines(null, state.gim.urchins.length) });
@@ -5642,9 +5653,10 @@ function createGame() {
     c.cooldown = CONFIG.BOSS3_HIT_COOLDOWN;
     c.knockLeft = CONFIG.BOSS3_KNOCK_TIME;
     c.knockGap = CONFIG.BOSS3_KNOCK_GAP[hitIndex];
-    // まだ出していない物は捨てて、次の段階の配置を魚の少し先から置き直す（もう見えている物は消さない）
+    // まだ出していない物は捨てて、次の段階の配置を画面の右端の先から置き直す（もう見えている物は消さない）。
+    // 魚のすぐ先から置くと、画面の中へ一度に物が出てしまう（v132）
     c.pending = [];
-    c.lapBase = fish.pos.x + CONFIG.BOSS3_PHASE_LEAD;
+    c.lapBase = chaseScreenRightX() + CONFIG.BOSS3_PHASE_LEAD;
     c.lapsInPhase = 0;
     c.lastPattern = -1;
   }
