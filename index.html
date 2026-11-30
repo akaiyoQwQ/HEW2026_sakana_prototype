@@ -1066,7 +1066,8 @@ const CONFIG = {
   // 当てるたびに段階が進み、サメが速くなって、道に出てくる物が変わる（1 雑魚だけ → 2 雑魚＋ウニ → 3 雑魚＋海流）
   BOSS3_SCALE: 6,               // px。絵の 1 単位あたりのゲームの長さ。絵の魚の長さ（40）が魚の絵（240px）になる値
   BOSS3_HP: 3,                  // 回。サメを倒すのに必要な突撃の回数（段階の数と同じ。増やす時は SKETCH_B3.phases と BOSS3_SHARK_SPEEDS も足す）
-  BOSS3_SHARK_SPEEDS: [600, 700, 800], // px/秒。段階ごとのサメの下がる速さ。まっすぐ泳ぐだけの魚（220＋入力700＝920）より遅く、雑魚や海流で積んだぶんだけ早く追いつける値
+  BOSS3_SHARK_SPEEDS: [600, 1400, 2700], // px/秒。段階ごとのサメの下がる速さ。v123：2・3段階目を、減速せずに雑魚を拾い続けて約10秒で届く速さに上げた（v122 は 700 / 800）。
+                                // 魚は雑魚を倒すたびに速くなり続けるので、段階が進むほど大きく上げてある。1段階目は、まっすぐ泳ぐだけの魚（220＋入力700＝920）でも追いつける速さ
   BOSS3_SHARK_HEIGHT_RATIO: 0.85, // 倍。サメの胴の縦の大きさが、通路の高さの何倍か（絵と同じ。上下をすり抜けられない大きさ）
   BOSS3_START_GAP: 4800,        // px。始まった時の、魚からサメの鼻先までの距離（絵と同じ）
   BOSS3_MAX_GAP: 8500,          // px。サメが魚からこれより遠くへは逃げない（離れたら待つ）。離されすぎて、どうやっても追いつけなくなるのを防ぐ
@@ -1084,7 +1085,15 @@ const CONFIG = {
   BOSS3_CLEANUP_DIST: 4000,     // px。魚よりこれだけ後ろへ行った物は消す（終わりなく続く道なので、ためこまないように）
   BOSS3_MIRROR_CHANCE: 0.5,     // 0〜1。配置を上下反転して出す割合
   BOSS3_FIRST_LAP_PATTERN: 0,   // 段階の最初の1周に使う配置の番号（0 = 絵をもとにした配置）。-1 で最初からくじ
-  BOSS3_TIME_RATE: 3.5,           // 倍。制限時間 = 雑魚と海流をたどるボットが倒すまでの時間（BOSS3_BOT_TIME）× これ
+  BOSS3_TIME_LIMIT: 68.3,       // 秒。ステージ3の制限時間。v123 から秒数で直接持つ（サメの速さを変えるたびに制限時間が勝手に変わらないように）。
+                                // 雑魚をたどるボットは約30秒で倒すので、何度か減速しても間に合う長さ
+  // サメまでの距離の棒（v123）。残りの回数の丸の下に出す定規。右端がサメ（動かない）、左端が BOSS3_MAX_GAP。魚の印が目盛りの上を右へ進む
+  BOSS3_BAR_POS: vec2(0.5, 0.165), // 画面の幅・高さに対する割合。棒の真ん中の位置
+  BOSS3_BAR_SIZE: vec2(0.4, 0.008), // 画面の幅（長さ）・高さ（太さ）に対する割合
+  BOSS3_BAR_TICK: 1000,         // px（ステージの距離）。目盛りの間隔
+  BOSS3_BAR_TICK_HEIGHT: 0.018, // 画面の高さに対する割合。目盛りの線の長さ
+  BOSS3_BAR_FISH_SIZE: 0.022,   // 画面の高さに対する割合。魚の印（三角）の長さ
+  BOSS3_BAR_SHARK_SIZE: 0.018,  // 画面の高さに対する割合。サメの印（丸）の半径
   BOSS3_HP_PIP_POS: vec2(0.5, 0.115), // 画面の幅・高さに対する割合。サメの残り回数の丸を出す位置（真ん中の丸の中心）
   BOSS3_HP_PIP_RADIUS: 0.014,   // 画面の高さに対する割合。残り回数の丸の半径
   BOSS3_HP_PIP_GAP: 0.045,      // 画面の高さに対する割合。丸と丸の間隔
@@ -3018,14 +3027,13 @@ const STAGES_NORMAL = [
 // 制限時間は、何も倒さないボットのタイム（SKETCH_B1_BOT_TIME）の SKETCH_B_TIME_RATE 倍。ほかのステージ（約1.5倍）よりかなりゆるい
 const SKETCH_B1_BOT_TIME = 31.2; // 秒。何も倒さないボットがゴールの壁を突き破るまでのタイム（v116 で②を消して測り直し。v113 は 33.9）。制限時間は 31.2 × 2.5 = 78 秒
 const SKETCH_B2_BOT_TIME = 27.3; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v119 で海流の幅を変えて測り直し。v118 は 28.63）。制限時間は 27.3 × 2.5 ≒ 68.3 秒
-const BOSS3_BOT_TIME = 19.5; // 秒。雑魚と海流をたどるボットがサメを倒すまでの時間（v122 で測った。3回の平均で約 20 秒）。制限時間は 19.5 × 3.5 ≒ 68.3 秒
 const BOSS3_STAGE_LENGTH = 400000; // px。ステージ3の通路の長さ。制限時間のうちには泳ぎきれない長さ（終わりなく続く道に見せる）
 const STAGES_FRESH = [
   wallStage(SKETCH_B1, { label: 'STAGE 1', timeLimit: SKETCH_B1_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
   // ステージ2（v118）。回転とドリフトはまだ封じる（ボスを倒して解放する予定のため）
   wallStage(SKETCH_B2, { label: 'STAGE 2', timeLimit: SKETCH_B2_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
   // ステージ3（v122）。逃げるサメを追うボス戦。回転とドリフトはまだ封じる
-  chaseStage(SKETCH_B3, { label: 'STAGE 3  Boss', length: BOSS3_STAGE_LENGTH, timeLimit: BOSS3_BOT_TIME * CONFIG.BOSS3_TIME_RATE, abilities: { spin: false, drift: false } }),
+  chaseStage(SKETCH_B3, { label: 'STAGE 3  Boss', length: BOSS3_STAGE_LENGTH, timeLimit: CONFIG.BOSS3_TIME_LIMIT, abilities: { spin: false, drift: false } }),
 ];
 const STAGES_BOSS = STAGES_MAP_OLD.filter(function (stage) { return stage.type === 'boss'; }).concat([STAGE_KANI]);
 
@@ -9658,6 +9666,58 @@ function createRenderer(game, canvas) {
     }
   }
 
+  // サメまでの距離の棒（v123）。定規の右端がサメで動かない。魚の印が、サメの鼻先までの距離に合わせて目盛りの上を右へ進む
+  function drawChaseBar(state, w, h) {
+    const c = state.chase;
+    if (c === null) {
+      return;
+    }
+    const len = w * CONFIG.BOSS3_BAR_SIZE.x;
+    const thick = h * CONFIG.BOSS3_BAR_SIZE.y;
+    const right = w * CONFIG.BOSS3_BAR_POS.x + len / 2;
+    const left = right - len;
+    const cy = h * CONFIG.BOSS3_BAR_POS.y;
+    // 棒の本体
+    ctx.fillStyle = colors.waterBottom;
+    ctx.fillRect(left, cy - thick / 2, len, thick);
+    ctx.strokeStyle = colors.flash;
+    ctx.lineWidth = Math.max(1, thick * 0.3);
+    ctx.strokeRect(left, cy - thick / 2, len, thick);
+    // 目盛り。サメ（右端）からの距離 BOSS3_BAR_TICK ごと
+    const tick = h * CONFIG.BOSS3_BAR_TICK_HEIGHT;
+    ctx.beginPath();
+    for (let d = 0; d <= CONFIG.BOSS3_MAX_GAP; d += CONFIG.BOSS3_BAR_TICK) {
+      const x = right - d / CONFIG.BOSS3_MAX_GAP * len;
+      ctx.moveTo(x, cy - tick / 2);
+      ctx.lineTo(x, cy + tick / 2);
+    }
+    ctx.stroke();
+    // サメの印（右端。倒したら消す）
+    if (c.alive) {
+      ctx.fillStyle = colors.shark;
+      ctx.beginPath();
+      ctx.arc(right, cy, h * CONFIG.BOSS3_BAR_SHARK_SIZE, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // 魚の印。距離 0 で右端、BOSS3_MAX_GAP 以上で左端
+    let gap = 0;
+    if (c.alive) {
+      gap = clamp(c.pos.x - c.r - state.fish.pos.x, 0, CONFIG.BOSS3_MAX_GAP);
+    }
+    const fx = right - gap / CONFIG.BOSS3_MAX_GAP * len;
+    const size = h * CONFIG.BOSS3_BAR_FISH_SIZE;
+    ctx.fillStyle = colors.fish;
+    ctx.beginPath();
+    ctx.moveTo(fx, cy);
+    ctx.lineTo(fx - size, cy - size * 0.55);
+    ctx.lineTo(fx - size * 0.7, cy);
+    ctx.lineTo(fx - size, cy + size * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
   function drawBossMarker(boss, camX, camY, scale, w, h) {
     // ボスの位置を画面の座標に直す
     const bx = (boss.pos.x - camX) * scale;
@@ -10478,6 +10538,7 @@ function createRenderer(game, canvas) {
         drawBossMarker(chaseSharkAsBoss(state.chase), camX - shakeX, camY - shakeY, scale, w, h);
       }
       drawChaseHp(state, w, h);
+      drawChaseBar(state, w, h);
     }
     // 崩落。瓦礫と岩を画面の座標で描き、その上から真っ暗になるまで暗くする
     drawRubble(state, scale);
