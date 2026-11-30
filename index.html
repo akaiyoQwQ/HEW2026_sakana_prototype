@@ -1510,6 +1510,7 @@ const CONFIG = {
                                 // 0.65 にすると v124 までと同じ（胴だけ）。ボスは今までどおり ENEMY_BODY_HEIGHT_RATIO
   ENEMY_SPRITE_SCALE: 60.45 / 21, // px。雑魚の絵の1ドットを何 px で描くか（v125）。絵の胴の横の半分（21ドット）が ENEMY_RADIUS（60.45）に重なる値。
                                 // ENEMY_RADIUS を変えた時は、ここの 60.45 も同じ値にする（CONFIG の中では別の値を参照できないため、数字で書いている）
+  ENEMY_SPRITE_FLIP: true,      // 雑魚の絵を左右反転して描くか（v126）。元の絵は左向き。true で右向き（頭が右、尾びれが左）。false で元の左向き
   ENEMY_SPRITE_CENTER: vec2(22, 32), // ドット。絵の中で、当たり判定の中心に合わせる点（胴の真ん中）
   ENEMY_BODY_HEIGHT_RATIO: 0.65, // 倍。胴体の楕円の縦の半径が、横の半径の何倍か。雑魚とボスで共用。1で正円、小さいほど細長い（当たり判定も細くなる）
   VIEW_HEIGHT: 720,             // px。画面の縦に収めるステージの高さ（引いていない時）。小さくすると拡大される
@@ -9103,7 +9104,14 @@ function createRenderer(game, canvas) {
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = alpha;
-      ctx.drawImage(img, x - CONFIG.ENEMY_SPRITE_CENTER.x * k, y - CONFIG.ENEMY_SPRITE_CENTER.y * k, img.width * k, img.height * k);
+      // 絵の中の ENEMY_SPRITE_CENTER を原点にして描く。反転する時は原点を中心に横だけ裏返すので、胴の真ん中は当たり判定の中心からずれない
+      ctx.save();
+      ctx.translate(x, y);
+      if (CONFIG.ENEMY_SPRITE_FLIP) {
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(img, -CONFIG.ENEMY_SPRITE_CENTER.x * k, -CONFIG.ENEMY_SPRITE_CENTER.y * k, img.width * k, img.height * k);
+      ctx.restore();
       ctx.globalAlpha = 1;
       ctx.imageSmoothingEnabled = smooth;
       return;
