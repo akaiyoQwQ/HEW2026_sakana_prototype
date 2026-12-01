@@ -1400,11 +1400,12 @@ const CONFIG = {
   BOTTLE_BOOM_SHAKE: 14,        // px。爆発の画面の揺れ
   BOTTLE_BOOM_SHARDS: 8,        // 個。飛び散る破片の数
   SPEED_BURST_TIME: 0.5,        // 秒。加速が入った時に、画面全体に風切りの線を流す時間
-  SPEED_BURST_LINES: 36,        // 本。画面に流す線の数
-  SPEED_BURST_LENGTH: vec2(160, 420), // px。線の長さの最小と最大（画面の px）
+  SPEED_BURST_LINES: 80,        // v137 で 36 → 80（貫いて加速した合図を過剰に）。本。画面に流す線の数
+  SPEED_BURST_LENGTH: vec2(300, 900), // v137 で (160, 420) → (300, 900)（長く）。px。線の長さの最小と最大（画面の px）
+  SPEED_BURST_CENTER_CLEAR: 0.25, // 0〜1。画面の真ん中に線を置かない幅の半分（画面の短い辺に対する割合）。カジキと行く先を線で隠さないよう、周りにだけ流す（v137）。0 で画面全体
   SPEED_BURST_SPEED: 3000,      // px/秒。線が流れる速さ（画面の px）
   SPEED_BURST_ALPHA: 0.8,       // 線の濃さ（出始め。だんだん薄くなる）
-  SPEED_BURST_WIDTH: 3,         // px。線の太さ（画面の px）
+  SPEED_BURST_WIDTH: 6,         // v137 で 3 → 6（太く）。px。線の太さ（画面の px）
   CURRENT_PUSH: 350,            // px/秒。海流が流れの向きへ押す速さ
   CURRENT_BOOST: 250,           // px/秒。海流に乗っている間、魚の速さに足す量
   CURRENT_EXIT_DECAY_TIME: 1.5, // 秒。海流から出た後、足していた速さ（海流ぶん）を一定の速さで減らして0にするまでの時間。押す力は出たらすぐ止める
@@ -11779,9 +11780,18 @@ function createRenderer(game, canvas) {
     ctx.lineCap = 'round';
     ctx.globalAlpha = CONFIG.SPEED_BURST_ALPHA * k;
     const span = diag + CONFIG.SPEED_BURST_LENGTH.y;
+    const clear = CONFIG.SPEED_BURST_CENTER_CLEAR * Math.min(w, h);
+    // 流れと直角の向きに、画面がどこまであるか（真ん中から端まで）。線を画面の外に置いて無駄にしないよう、この中に全部置く
+    const halfSide = (Math.abs(dx) * h + Math.abs(dy) * w) / 2;
     for (let i = 0; i < CONFIG.SPEED_BURST_LINES; i++) {
       // 線ごとに、流れと直角の向きのずれ・流れる向きの出だし・長さを決める（毎フレーム同じ値になるよう種を固定）
-      const side = (rnd() - 0.5) * diag;
+      // 真ん中（進む向きの軸のまわり SPEED_BURST_CENTER_CLEAR ぶん）は空けて、その外側にだけ置く
+      const u = rnd() - 0.5;
+      let sign = 1;
+      if (u < 0) {
+        sign = -1;
+      }
+      const side = sign * (clear + Math.abs(u) * 2 * Math.max(0, halfSide - clear));
       const start = rnd() * span;
       const len = CONFIG.SPEED_BURST_LENGTH.x + rnd() * (CONFIG.SPEED_BURST_LENGTH.y - CONFIG.SPEED_BURST_LENGTH.x);
       const along = ((start + elapsed * CONFIG.SPEED_BURST_SPEED) % span) - span / 2;
