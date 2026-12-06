@@ -705,6 +705,27 @@ const CHOICE_TEXT = {
   },
 };
 
+// 回転アタックの説明の画面（v138）の文。ステージ4を始める前に出す。lines は入力の種類ごとの3行、ok は開始のボタンの文
+const SPIN_GUIDE_TEXT = {
+  lines: {
+    mouse: ['回転アタックが使えるようになった！', '左クリックで回転だ！', '岩は回転でぶっ壊せ！'],
+    touch: ['回転アタックが使えるようになった！', '回転ボタンで回転だ！', '岩は回転でぶっ壊せ！'],
+    pad: ['回転アタックが使えるようになった！', 'Bボタンで回転だ！', '岩は回転でぶっ壊せ！'],
+  },
+  ok: {
+    mouse: 'OK!',
+    touch: 'OK!',
+    pad: 'Aボタンで開始！',
+  },
+  // 見本の中で、押すボタンの絵に添える文字
+  button: {
+    mouse: '左クリック',
+    touch: '回転',
+    pad: 'B',
+  },
+  backHint: 'Esc（ゲームパッドは B）で戻る',
+};
+
 const CONFIG = {
   // ===== タイトルと設定 =====
   GAME_TITLE: '鮮度限界突破',  // ゲームの名前。メニューの見出しとタブの名前に使う
@@ -793,6 +814,21 @@ const CONFIG = {
   CHOICE_DEMO_STICK_KNOB: 32,   // px。スティックの頭の半径
   CHOICE_DEMO_STICK_TILT: 40,   // px。倒した時に頭が土台の中心から動く距離
   CHOICE_DEMO_ARROW: 118,       // px。倒した向きの矢印の長さ（スティックの中心から）。土台（CHOICE_DEMO_STICK_BASE）より長くして外へはみ出させる
+  // ===== 回転アタックの説明の見本（v138）。図の大きさと縮め方は CHOICE_DEMO_SIZE / CHOICE_DEMO_VIEW_SCALE を共用 =====
+  // カジキが左から右へ泳ぎ、岩の手前で回転して岩を壊す、をくり返す。回転の長さとエフェクトの絵はゲームと同じ（SPIN_DURATION / SPIN_FX_*）
+  SPIN_GUIDE_DEMO_START_X: -620, // px（ステージの座標。図の真ん中が 0）。カジキが泳ぎ始める x
+  SPIN_GUIDE_DEMO_SPEED: 600,   // px/秒。カジキの速さ
+  SPIN_GUIDE_DEMO_ROCK_X: 180,  // px。岩の中心の x（図の真ん中より少し右）
+  SPIN_GUIDE_DEMO_ROCK_RADIUS: 100, // px。岩の大きさ
+  SPIN_GUIDE_DEMO_SPIN_DIST: 220, // px。岩の手前の面からこれだけ手前で、回転を出す（ボタンを押す）
+  SPIN_GUIDE_DEMO_LOOP_TIME: 2.6, // 秒。1回ぶんの長さ。過ぎたら最初からくり返す
+  SPIN_GUIDE_DEMO_DEBRIS: 16,   // 個。岩が壊れた時に飛ぶ破片の数
+  SPIN_GUIDE_DEMO_DEBRIS_SPEED: 520, // px/秒。破片の飛ぶ速さ（ばらつきあり）
+  SPIN_GUIDE_DEMO_DEBRIS_LIFE: 0.5, // 秒。破片が消えるまで
+  SPIN_GUIDE_DEMO_DEBRIS_SIZE: 22, // px。破片の大きさ
+  SPIN_GUIDE_DEMO_BUTTON_POS: vec2(130, 270), // px（図の座標）。押すボタンの絵の中心
+  SPIN_GUIDE_DEMO_BUTTON_RADIUS: 46, // px。押すボタンの絵の半径
+  SPIN_GUIDE_DEMO_BUTTON_FLASH: 0.35, // 秒。押した瞬間から、ボタンの絵を光らせておく長さ
   CHOICE_DEMO_BUBBLES: 40,      // 個。水に浮かぶ泡の数。泡は水に止まっているので、魚が進むと後ろへ流れて見える
   CHOICE_DEMO_BUBBLE_SIZE: 4,   // px（図の座標）。泡の半径
   CHOICE_DEMO_TAP_PERIOD: 1.2,  // 秒。指の図で、触れている所の波紋が広がる周期
@@ -1756,9 +1792,13 @@ function spikeList(rnd, corners) {
   return spikes;
 }
 
-function breakableShape(seed, withSpikes) {
+// radius を渡すと、その大きさの岩にする（v138。渡さなければ BREAKABLE_RADIUS）。通路の太さに合わせて岩の大きさを変えるため
+function breakableShape(seed, withSpikes, radius) {
   const rnd = makeRng(seed);
-  const r = CONFIG.BREAKABLE_RADIUS;
+  let r = CONFIG.BREAKABLE_RADIUS;
+  if (radius !== undefined) {
+    r = radius;
+  }
   const n = CONFIG.BREAKABLE_SIDES;
   const step = Math.PI * 2 / n;
   const corners = [];
@@ -1783,7 +1823,7 @@ function breakableShape(seed, withSpikes) {
   if (withSpikes) {
     spikes = spikeList(rnd, corners);
   }
-  return { corners: corners, cracks: cracks, spikes: spikes };
+  return { corners: corners, cracks: cracks, spikes: spikes, radius: r };
 }
 
 // ひび割れ岩の置き場所。kind は 'static'（置き岩）/ 'moving'（迫り岩）/ 'roll'（動く石。v102。トゲなし）/ 'still'（動かない突石。v102。トゲあり）。dirDeg は迫り岩が進む向き（度。180 が左、90 が下）
@@ -2528,6 +2568,28 @@ const SKETCH_B2 = {
   goal: [2495, 278],
 };
 
+// ステージ4（v138）。どりゃどりゃさんの設計図「ステージ4　アクションを活用させるステージ《回転アタック》」（横 2560 単位）から読み取った点。
+// 回転アタックを覚えるステージ。通路をふさぐ岩（回転で壊す）→ 岩の連続 → ウニを避けながら岩を壊す → 海流に乗って雑魚と岩を続けて貫く
+const SKETCH_B4 = {
+  start: [147, 169],
+  startDeg: 0,
+  top: [[77, 151], [135, 151], [175, 152], [230, 153], [318, 164.5], [335, 165], [390, 164.5], [510, 164.5], [530, 165], [540, 162], [550, 152], [560, 149], [575, 148], [590, 146], [600, 145.5], [632, 145], [645, 147.5], [695, 147.5], [705, 150], [840, 149.5], [850, 150], [870, 151.5], [935, 151.5], [940, 151], [1110, 150.5], [1235, 150.5], [1245, 152], [1250, 153], [1370, 152.5], [1408, 152], [1410, 151], [1630, 150], [1686, 149.5], [1688, 148.5], [1840, 148], [1890, 148.5], [2150, 148], [2250, 148.5], [2410, 148.5], [2560, 149.5]],
+  bottom: [[83, 186], [100, 185], [230, 185], [318, 179], [330, 178.5], [510, 178.5], [520, 180], [540, 181.5], [553, 184], [560, 186.5], [575, 188], [660, 188], [665, 190], [690, 190], [700, 187], [710, 183], [720, 176], [730, 173], [745, 170.5], [930, 170.5], [933, 174], [940, 174.5], [950, 179], [960, 185], [970, 189.5], [985, 193], [1000, 196.5], [1020, 199], [1040, 201.5], [1045, 203], [1255, 204], [1265, 203], [1370, 202.5], [1630, 200], [1820, 199], [1822, 198.5], [1890, 198.5], [2150, 197.5], [2220, 197.5], [2225, 200], [2250, 200], [2258, 198], [2265, 195], [2275, 190], [2285, 185], [2295, 181], [2305, 178.5], [2320, 177.5], [2410, 177], [2560, 175.5]],
+  // 雑魚。最後の7体（海流の中）は、設計図では高さが少しばらついているのを、岩6連続の中心の高さ 162 にそろえた
+  enemies: [[521.5, 171.5], [545.5, 172], [592, 166.5], [639, 162.5], [688, 160], [1300, 179], [1505, 175], [1707, 175], [1821, 181], [2031, 157], [2075, 162], [2104, 162], [2127, 162], [2146, 162], [2163, 162], [2184, 162], [2207, 162]],
+  urchinsWall: [],
+  // 設計図の「あたったらいたいの」。塊1個を、幅に合わせてウニ1〜3個に置きかえた。
+  // 岩と上下に並ぶ所（x 1362〜1390、1591〜1620、1992〜2024）は、岩を壊さないと通れないよう、ウニを岩の側へ寄せてある
+  urchinsFree: [[971, 181.5], [982, 181.5], [1035, 189.5], [1047, 189.5], [1074, 191], [1087, 191], [1107, 191], [1120, 191], [1133, 191], [1155, 191.5], [1176, 191.5], [1192, 193.5], [1210, 193.5], [1225, 194], [1243, 194], [1369, 164], [1383, 164], [1598, 188], [1613, 188], [1909, 158], [1919, 158], [1999, 186], [2017, 186], [2041, 184], [2061, 184], [2083, 184], [2101, 184], [2121, 184.5], [2133, 184.5], [2145, 184.5], [2171, 183.5], [2200, 183.5], [2215, 183.5], [2241, 183.5], [2251, 183.5], [2271, 183.5], [2281, 183.5]],
+  // 回転で壊す岩。[x, y, 半径]。通路の太さに合わせて大きさを変えて、通路をふさぐ
+  breakRocks: [[323.5, 171.5, 7.5], [500, 171.5, 7.5], [794, 160.5, 10], [824, 160.5, 10], [857, 160.5, 10], [1118, 166, 13], [1376, 188, 14.5], [1607, 163.5, 13.5], [1972, 169, 12], [1997, 160, 15], [2319, 162, 13.5], [2354, 162, 13.5], [2389, 162, 13.5], [2420, 162, 13.5], [2452, 162, 13.5], [2489, 162, 13.5]],
+  // 海流。雑魚が並ぶ所から岩6連続を通ってゴールまで、1本のまっすぐな帯（幅 26。高さは岩の中心）
+  currents: [
+    { a: [2058, 162], b: [2520, 162], width: 26, toGoal: true },
+  ],
+  goal: [2536, 161.5],
+};
+
 // 折れ線 line の上で点 p に一番近い点
 function nearestOnLine(line, p) {
   let best = null;
@@ -2808,6 +2870,16 @@ function wallStage(def, opts) {
     }
   }
 
+  // 回転で壊す岩（v138）。絵の座標の [x, y, 半径]。動かない置き岩にする
+  const breakables = [];
+  if (def.breakRocks) {
+    for (let i = 0; i < def.breakRocks.length; i++) {
+      const r = def.breakRocks[i];
+      const q = P(movePoint([r[0], r[1]]));
+      breakables.push({ pos: q, kind: 'static', dir: vec2(1, 0), shape: breakableShape(CONFIG.ROCK_SEED + i, false, r[2] * k) });
+    }
+  }
+
   // ボットの通り道（検証用）。上の壁の点ごとに、一番近い下の壁の点との真ん中
   const botPath = [];
   for (let i = 0; i < topEnd.length; i += CONFIG.SKETCH_B_BOT_STRIDE) {
@@ -2830,13 +2902,15 @@ function wallStage(def, opts) {
     timeLimit: opts.timeLimit,
     rocks: [],
     enemies: enemies,
-    breakables: [],
+    breakables: breakables,
     botPath: botPath,
     // ゴールは壁。goalPos は壁の真ん中（黄色い目標物は描かない）
     goalPos: vec2(goalWall.x, goalWall.y),
     goalRadius: 0,
     goalWall: true,
     abilities: opts.abilities,
+    // 始める前に出す説明の画面（v138）。'spin' なら回転アタックの説明。なければ undefined
+    guide: opts.guide,
     gimmicks: {
       urchins: urchins,
       currents: currents,
@@ -3111,6 +3185,7 @@ const STAGES_NORMAL = [
 // 制限時間は、何も倒さないボットのタイム（SKETCH_B1_BOT_TIME）の SKETCH_B_TIME_RATE 倍。ほかのステージ（約1.5倍）よりかなりゆるい
 const SKETCH_B1_BOT_TIME = 31.2; // 秒。何も倒さないボットがゴールの壁を突き破るまでのタイム（v116 で②を消して測り直し。v113 は 33.9）。制限時間は 31.2 × 2.5 = 78 秒
 const SKETCH_B2_BOT_TIME = 27.3; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v119 で海流の幅を変えて測り直し。v118 は 28.63）。制限時間は 27.3 × 2.5 ≒ 68.3 秒
+const SKETCH_B4_BOT_TIME = 22.9; // 秒。何も倒さないボットが、回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v138）。制限時間は 22.9 × 2.5 ≈ 57.3 秒
 const BOSS3_STAGE_LENGTH = 400000; // px。ステージ3の通路の長さ。制限時間のうちには泳ぎきれない長さ（終わりなく続く道に見せる）
 const STAGES_FRESH = [
   wallStage(SKETCH_B1, { label: 'STAGE 1', timeLimit: SKETCH_B1_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
@@ -3118,6 +3193,8 @@ const STAGES_FRESH = [
   wallStage(SKETCH_B2, { label: 'STAGE 2', timeLimit: SKETCH_B2_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
   // ステージ3（v122）。逃げるサメを追うボス戦。回転とドリフトはまだ封じる
   chaseStage(SKETCH_B3, { label: 'STAGE 3  Boss', length: BOSS3_STAGE_LENGTH, timeLimit: CONFIG.BOSS3_TIME_LIMIT, abilities: { spin: false, drift: false } }),
+  // ステージ4（v138）。サメを倒して回転アタックが解放される。ドリフトはまだ封じる
+  wallStage(SKETCH_B4, { label: 'STAGE 4', timeLimit: SKETCH_B4_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: false }, guide: 'spin' }),
 ];
 const STAGES_BOSS = STAGES_MAP_OLD.filter(function (stage) { return stage.type === 'boss'; }).concat([STAGE_KANI]);
 
@@ -3682,6 +3759,9 @@ function createGame() {
     state.driftResetAt = -1;   // 当ててクールタイムが消えた時の実時間。ゲージを白く光らせて消すのに使う。-1 なら光らせない
 
     state.hitstop = 0;         // ヒットストップの残り時間（実時間）
+    if (state.guidePending === undefined) {
+      state.guidePending = false; // 説明の画面を出してほしい印（v138）。reset() では消さない（次のステージへ切り替えた直後に立てるため）
+    }
     state.comboExpire = -1;    // この実時間までに次のヒットがあれば連続扱い
     state.shake = 0;           // 振動の残り時間
     state.shakeAmp = 0;        // 振動の振れ幅
@@ -4371,6 +4451,8 @@ function createGame() {
     state.introPaused = false;
     state.quickIntro = false;
     reset();
+    // メニューから始める時の説明の画面は、始める前に画面側が出し終えている（v138）
+    state.guidePending = false;
     state.title = false;
     state.heldDirs = {};
   }
@@ -4388,6 +4470,10 @@ function createGame() {
     state.paused = false;
     reset();
     state.heldDirs = {};
+    // 説明の画面があるステージ（v138）なら、画面側に出してもらう
+    if (currentStage().guide) {
+      state.guidePending = true;
+    }
   }
 
   // 一時停止（v104。プレイ中のステージセレクトを開いている間）。止めている間は update が何も進めない
@@ -4412,6 +4498,7 @@ function createGame() {
     state.transition = null;
     state.introPaused = false;
     reset();
+    state.guidePending = false;
     state.title = true;
   }
 
@@ -5966,7 +6053,7 @@ function createGame() {
     for (let i = 0; i < CONFIG.BREAKABLE_DEBRIS_COUNT; i++) {
       const ang = Math.random() * TAU;
       const speed = CONFIG.BREAKABLE_DEBRIS_SPEED * (0.4 + Math.random() * 0.8);
-      const from = CONFIG.BREAKABLE_RADIUS * Math.random() * 0.7;
+      const from = b.shape.radius * Math.random() * 0.7;
       addParticle({
         type: 'debris',
         kind: 'rock',
@@ -7649,6 +7736,10 @@ function createGame() {
       // 次のステージは、いつものスタート演出から
       state.quickIntro = false;
       reset();
+      // 説明の画面があるステージ（v138）なら、画面側に出してもらう印を立てる（画面側が出して、OK で消す）
+      if (currentStage().guide) {
+        state.guidePending = true;
+      }
       // スタート演出は帯が開ききってから始める
       state.introPaused = true;
       tr.phase = 'hold';
@@ -11087,8 +11178,9 @@ function createRenderer(game, canvas) {
     if (stage.type === 'zako' && !stage.goalWall) {
       drawGoal(stage, state.realTime);
     }
-    drawBreakables(state);
     drawGimmicks(state, stage, left);
+    // ひび割れ岩は海流の帯より後に描く（v138）。先に描くと、海流の中の岩に帯の色がかぶって、白っぽい別の物に見えるため
+    drawBreakables(state);
     // 雑魚・ボス・サメは、ENEMY_IN_FRONT の時は手前の層で描く（v135）
     if (!CONFIG.ENEMY_IN_FRONT) {
       for (const enemy of state.enemies) {
@@ -11876,7 +11968,12 @@ function createRenderer(game, canvas) {
     return sprites.fish;
   }
 
-  return { render: render, resize: resize, screenToWorld: screenToWorld, fishImage: fishImage };
+  // 回転エフェクトの絵（v138）。回転アタックの説明の見本に同じ絵を使うため。読み込み前は null
+  function spinFxImages() {
+    return { back: sprites.spinFxBack, front: sprites.spinFxFront };
+  }
+
+  return { render: render, resize: resize, screenToWorld: screenToWorld, fishImage: fishImage, spinFxImages: spinFxImages };
 }
 
 // ============================================================
@@ -11982,7 +12079,8 @@ function start() {
   choiceDemo.height = CONFIG.CHOICE_DEMO_SIZE.y;
   document.getElementById('choiceAsk').textContent = CHOICE_TEXT.ask;
   document.getElementById('choicePickHint').textContent = CHOICE_TEXT.pickHint;
-  document.getElementById('choiceExplainHint').textContent = CHOICE_TEXT.explainHint;
+  const choiceExplainHint = document.getElementById('choiceExplainHint');
+  choiceExplainHint.textContent = CHOICE_TEXT.explainHint;
   choicePad.textContent = CHOICE_TEXT.pad;
   // 指で触る画面（スマホ・タブレット）か。マウスのような細かい指し方ができない端末を「指」とみなす
   const fingerQuery = window.matchMedia('(pointer: coarse)');
@@ -12001,10 +12099,16 @@ function start() {
     goal: cssColor('--goal'),
     fg: cssColor('--fg'),
     bg: cssColor('--bg'),
+    // 回転アタックの説明の見本（v138）の岩
+    rockBase: cssColor('--rock-base'),
+    rockDark: cssColor('--rock-dark'),
+    rockCrack: cssColor('--rock-crack'),
   };
   // open：出しているか。step：'pick'（選ぶ）か 'explain'（説明）。mode：選んだ遊び方。
   // setName / index：メニューで選んだステージ。demo：説明の図の中の魚とカメラ（resetChoiceDemo で作る）
-  const choice = { open: false, step: 'pick', mode: 'mouse', setName: null, index: 0, demo: null };
+  // v138：step に 'spin'（回転アタックの説明）を足した。inPlay は、プレイの途中（次のステージへ進んだ時・ステージセレクト）で出した時 true。
+  // spinDemo は回転の見本の中の様子（resetSpinDemo で作る）
+  const choice = { open: false, step: 'pick', mode: 'mouse', setName: null, index: 0, demo: null, inPlay: false, spinDemo: null };
   function isFingerDevice() {
     return fingerQuery.matches;
   }
@@ -12029,15 +12133,49 @@ function start() {
     choicePick.hidden = false;
     choiceExplain.hidden = true;
   }
-  function showChoiceExplain(mode) {
-    choice.step = 'explain';
-    choice.mode = mode;
+  // 説明の文を入れ替える
+  function setChoiceLines(lines) {
     choiceLines.innerHTML = '';
-    for (const line of CHOICE_TEXT.lines[mode]) {
+    for (const line of lines) {
       const div = document.createElement('div');
       div.textContent = line;
       choiceLines.appendChild(div);
     }
+  }
+  // 回転アタックの説明（v138）。操作の説明と同じ画面の作り（図・文・OK）を使い、中身だけ入れ替える
+  function showSpinGuide() {
+    choice.step = 'spin';
+    setChoiceLines(SPIN_GUIDE_TEXT.lines[choice.mode]);
+    choiceOk.textContent = SPIN_GUIDE_TEXT.ok[choice.mode];
+    // プレイの途中で出した時は戻る先がないので、戻り方の案内は出さない
+    if (choice.inPlay) {
+      choiceExplainHint.textContent = '';
+    } else {
+      choiceExplainHint.textContent = SPIN_GUIDE_TEXT.backHint;
+    }
+    resetSpinDemo();
+    choicePick.hidden = true;
+    choiceExplain.hidden = false;
+    drawSpinDemo(0);
+  }
+  // プレイの途中（次のステージへ進んだ時・ステージセレクト）で、説明の画面を出す。出している間はゲームを止める
+  function openGuideInPlay() {
+    choice.inPlay = true;
+    choice.mode = game.state.inputMode;
+    choice.open = true;
+    game.setPaused(true);
+    showSpinGuide();
+    choiceScreen.hidden = false;
+  }
+  // ステージに、始める前の説明の画面があるか
+  function stageGuide(setName, index) {
+    return STAGE_SETS[setName][index].guide;
+  }
+  function showChoiceExplain(mode) {
+    choice.step = 'explain';
+    choice.mode = mode;
+    choiceExplainHint.textContent = CHOICE_TEXT.explainHint;
+    setChoiceLines(CHOICE_TEXT.lines[mode]);
     choiceOk.textContent = CHOICE_TEXT.ok[mode];
     resetChoiceDemo();
     choicePick.hidden = true;
@@ -12045,6 +12183,20 @@ function start() {
     drawChoiceDemo(0);
   }
   function confirmChoice() {
+    // 操作の説明で OK：始めるステージに回転アタックの説明があれば、先にそれを出す（v138）
+    if (choice.step === 'explain' && stageGuide(choice.setName, choice.index) === 'spin') {
+      showSpinGuide();
+      return;
+    }
+    // プレイの途中で出した説明で OK：止めていたゲームを続ける
+    if (choice.inPlay) {
+      closeChoice();
+      choice.inPlay = false;
+      game.state.guidePending = false;
+      game.setPaused(false);
+      updateCursorRing();
+      return;
+    }
     closeChoice();
     startChosen(choice.setName, choice.index, choice.mode);
   }
@@ -12072,6 +12224,13 @@ function start() {
   });
   // Esc：選ぶ画面ならメニュー（ステージの一覧）へ、説明の画面なら選ぶ画面へ
   function backFromChoice() {
+    if (choice.step === 'spin') {
+      // 回転アタックの説明からは、操作の説明へ戻る。プレイの途中で出した時は戻る先がないので何もしない
+      if (!choice.inPlay) {
+        showChoiceExplain(choice.mode);
+      }
+      return;
+    }
     if (choice.step === 'explain') {
       showChoicePick();
       return;
@@ -12230,6 +12389,210 @@ function start() {
       drawDemoStick(padAim);
     }
   }
+  // ===== 回転アタックの説明の見本（v138） =====
+  // カメラは動かさず、図の真ん中がステージの (0, 0)。カジキが左から右へ泳ぎ、岩の手前で回転して、岩を壊して通り抜ける
+  const spinDemoRock = breakableShape(CONFIG.ROCK_SEED, false, CONFIG.SPIN_GUIDE_DEMO_ROCK_RADIUS);
+  function resetSpinDemo() {
+    const demo = {
+      time: 0,
+      fishX: CONFIG.SPIN_GUIDE_DEMO_START_X,
+      spinTimer: 0,       // 回転の残り時間。0 なら回転していない
+      spun: false,        // この回でもう回転を出したか
+      pressedAt: -1,      // ボタンを押した時刻（ボタンの絵を光らせるのに使う）
+      rockAlive: true,
+      debris: [],
+      bubbles: [],
+    };
+    const size = CONFIG.CHOICE_DEMO_SIZE;
+    for (let i = 0; i < CONFIG.CHOICE_DEMO_BUBBLES; i++) {
+      demo.bubbles.push(vec2(Math.random() * size.x, Math.random() * size.y));
+    }
+    choice.spinDemo = demo;
+  }
+  // ステージの座標 → 図の座標
+  function spinDemoToScreen(x, y) {
+    const k = CONFIG.CHOICE_DEMO_VIEW_SCALE;
+    return vec2(x * k + CONFIG.CHOICE_DEMO_SIZE.x / 2, y * k + CONFIG.CHOICE_DEMO_SIZE.y / 2);
+  }
+  function stepSpinDemo(dt) {
+    const demo = choice.spinDemo;
+    demo.time += dt;
+    if (demo.time >= CONFIG.SPIN_GUIDE_DEMO_LOOP_TIME) {
+      resetSpinDemo();
+      return;
+    }
+    demo.fishX += CONFIG.SPIN_GUIDE_DEMO_SPEED * dt;
+    // 岩の手前の面から SPIN_GUIDE_DEMO_SPIN_DIST の所で、ボタンを押して回転を出す
+    const rockFront = CONFIG.SPIN_GUIDE_DEMO_ROCK_X - CONFIG.SPIN_GUIDE_DEMO_ROCK_RADIUS;
+    if (!demo.spun && demo.fishX >= rockFront - CONFIG.SPIN_GUIDE_DEMO_SPIN_DIST) {
+      demo.spun = true;
+      demo.spinTimer = CONFIG.SPIN_DURATION;
+      demo.pressedAt = demo.time;
+    }
+    if (demo.spinTimer > 0) {
+      demo.spinTimer = Math.max(0, demo.spinTimer - dt);
+    }
+    // 回転中に、角の先が岩に届いたら壊す（ゲームと同じく、回転中は角が触れても壊せる）
+    const billTip = demo.fishX + CONFIG.PLAYER_SPRITE_LENGTH / 2;
+    if (demo.rockAlive && demo.spinTimer > 0 && billTip >= rockFront) {
+      demo.rockAlive = false;
+      for (let i = 0; i < CONFIG.SPIN_GUIDE_DEMO_DEBRIS; i++) {
+        const ang = Math.random() * TAU;
+        const speed = CONFIG.SPIN_GUIDE_DEMO_DEBRIS_SPEED * (0.4 + Math.random() * 0.8);
+        demo.debris.push({ pos: vec2(CONFIG.SPIN_GUIDE_DEMO_ROCK_X, 0), vel: vec2(Math.cos(ang) * speed, Math.sin(ang) * speed), age: 0, spin: Math.random() * TAU });
+      }
+    }
+    for (const d of demo.debris) {
+      d.pos.x += d.vel.x * dt;
+      d.pos.y += d.vel.y * dt;
+      d.age += dt;
+    }
+  }
+  function drawSpinDemo(dt) {
+    stepSpinDemo(dt);
+    const demo = choice.spinDemo;
+    const size = CONFIG.CHOICE_DEMO_SIZE;
+    const k = CONFIG.CHOICE_DEMO_VIEW_SCALE;
+    const c = demoCtx;
+    const grad = c.createLinearGradient(0, 0, 0, size.y);
+    grad.addColorStop(0, demoColors.waterTop);
+    grad.addColorStop(0.5, demoColors.waterMid);
+    grad.addColorStop(1, demoColors.waterBottom);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, size.x, size.y);
+    c.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    for (const b of demo.bubbles) {
+      c.beginPath();
+      c.arc(b.x, b.y, CONFIG.CHOICE_DEMO_BUBBLE_SIZE, 0, TAU);
+      c.fill();
+    }
+    // 岩。ゲームのひび割れ岩と同じ形（breakableShape）と色
+    if (demo.rockAlive) {
+      const center = spinDemoToScreen(CONFIG.SPIN_GUIDE_DEMO_ROCK_X, 0);
+      c.save();
+      c.translate(center.x, center.y);
+      c.scale(k, k);
+      c.beginPath();
+      c.moveTo(spinDemoRock.corners[0].x, spinDemoRock.corners[0].y);
+      for (let i = 1; i < spinDemoRock.corners.length; i++) {
+        c.lineTo(spinDemoRock.corners[i].x, spinDemoRock.corners[i].y);
+      }
+      c.closePath();
+      c.fillStyle = demoColors.rockBase;
+      c.fill();
+      c.strokeStyle = demoColors.rockDark;
+      c.lineWidth = CONFIG.ROCK_EDGE_WIDTH;
+      c.lineJoin = 'round';
+      c.stroke();
+      c.strokeStyle = demoColors.rockCrack;
+      c.lineWidth = CONFIG.BREAKABLE_CRACK_WIDTH;
+      c.lineCap = 'round';
+      for (const crack of spinDemoRock.cracks) {
+        c.beginPath();
+        c.moveTo(crack[0].x, crack[0].y);
+        for (let i = 1; i < crack.length; i++) {
+          c.lineTo(crack[i].x, crack[i].y);
+        }
+        c.stroke();
+      }
+      c.restore();
+    }
+    // 破片。四角が回りながら飛んで、薄くなって消える
+    for (const d of demo.debris) {
+      const fade = 1 - d.age / CONFIG.SPIN_GUIDE_DEMO_DEBRIS_LIFE;
+      if (fade <= 0) {
+        continue;
+      }
+      const p = spinDemoToScreen(d.pos.x, d.pos.y);
+      const half = CONFIG.SPIN_GUIDE_DEMO_DEBRIS_SIZE * k / 2;
+      c.save();
+      c.globalAlpha = fade;
+      c.translate(p.x, p.y);
+      c.rotate(d.spin + d.age * 8);
+      c.fillStyle = demoColors.rockBase;
+      c.strokeStyle = demoColors.rockDark;
+      c.lineWidth = 2;
+      c.fillRect(-half, -half, half * 2, half * 2);
+      c.strokeRect(-half, -half, half * 2, half * 2);
+      c.restore();
+    }
+    // カジキと回転エフェクト。エフェクトは、薄い青（奥）→ カジキ → 濃い青（手前）の順（ゲームと同じ重ね方）
+    const fishScreen = spinDemoToScreen(demo.fishX, 0);
+    const fx = renderer.spinFxImages();
+    if (demo.spinTimer > 0) {
+      drawSpinDemoFx(fx.back, fishScreen, demo.spinTimer, k);
+    }
+    // 回転中は、ゲームと同じ速さ（ROLL_VISUAL_RPS）できりもみさせる（縦に潰して、軸のまわりに回って見せる）
+    let squash = 1;
+    if (demo.spinTimer > 0) {
+      const roll = (CONFIG.SPIN_DURATION - demo.spinTimer) * CONFIG.ROLL_VISUAL_RPS * TAU;
+      squash = Math.max(0.08, Math.abs(Math.cos(roll)));
+    }
+    c.save();
+    c.translate(0, fishScreen.y);
+    c.scale(1, squash);
+    c.translate(0, -fishScreen.y);
+    drawDemoFish(fishScreen, 0, k);
+    c.restore();
+    if (demo.spinTimer > 0) {
+      drawSpinDemoFx(fx.front, fishScreen, demo.spinTimer, k);
+    }
+    drawSpinDemoButton(demo);
+  }
+  // 回転エフェクトの今のコマを描く。コマの決め方はゲームの drawSpinFx と同じ（残り時間から進み具合を出す）
+  function drawSpinDemoFx(sheet, pos, spinTimer, scale) {
+    if (sheet === null) {
+      return;
+    }
+    const c = demoCtx;
+    const frames = CONFIG.SPIN_FX_COLS * CONFIG.SPIN_FX_ROWS;
+    const t = 1 - spinTimer / CONFIG.SPIN_DURATION;
+    const frame = clamp(Math.floor(t * frames), 0, frames - 1);
+    const col = frame % CONFIG.SPIN_FX_COLS;
+    const row = Math.floor(frame / CONFIG.SPIN_FX_COLS);
+    const fw = sheet.width / CONFIG.SPIN_FX_COLS;
+    const fh = sheet.height / CONFIG.SPIN_FX_ROWS;
+    const w = CONFIG.SPIN_FX_LENGTH * scale;
+    const h = w * fh / fw;
+    c.drawImage(sheet, col * fw, row * fh, fw, fh, pos.x + CONFIG.SPIN_FX_OFFSET.x * scale - w / 2, pos.y + CONFIG.SPIN_FX_OFFSET.y * scale - h / 2, w, h);
+  }
+  // 押すボタンの絵。丸の中に文字（左クリック / 回転 / B）。押した瞬間から SPIN_GUIDE_DEMO_BUTTON_FLASH の間、光らせて少し大きくする
+  function drawSpinDemoButton(demo) {
+    const c = demoCtx;
+    const pos = CONFIG.SPIN_GUIDE_DEMO_BUTTON_POS;
+    let lit = 0;
+    if (demo.pressedAt >= 0) {
+      lit = clamp(1 - (demo.time - demo.pressedAt) / CONFIG.SPIN_GUIDE_DEMO_BUTTON_FLASH, 0, 1);
+    }
+    const r = CONFIG.SPIN_GUIDE_DEMO_BUTTON_RADIUS * (1 + 0.25 * lit);
+    c.beginPath();
+    c.arc(pos.x, pos.y, r, 0, TAU);
+    if (lit > 0) {
+      c.fillStyle = demoColors.goal;
+    } else {
+      c.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    }
+    c.fill();
+    c.strokeStyle = demoColors.outline;
+    c.lineWidth = 4;
+    c.stroke();
+    const label = SPIN_GUIDE_TEXT.button[choice.mode];
+    // 文字は丸に収まる大きさにする（「左クリック」は5文字、「B」は1文字）
+    let fontSize = Math.floor(CONFIG.SPIN_GUIDE_DEMO_BUTTON_RADIUS * 1.5 / label.length);
+    if (fontSize > CONFIG.SPIN_GUIDE_DEMO_BUTTON_RADIUS) {
+      fontSize = CONFIG.SPIN_GUIDE_DEMO_BUTTON_RADIUS;
+    }
+    c.font = 'bold ' + fontSize + 'px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    if (lit > 0) {
+      c.fillStyle = demoColors.bg;
+    } else {
+      c.fillStyle = demoColors.fg;
+    }
+    c.fillText(label, pos.x, pos.y);
+  }
+
   // 魚の絵。ゲームと同じ大きさ（PLAYER_SPRITE_LENGTH）に、図の縮め方 scale を掛けて描く
   function drawDemoFish(pos, angle, scale) {
     const c = demoCtx;
@@ -12416,7 +12779,7 @@ function start() {
         return;
       }
       if (pressed(CONFIG.PAD_BUTTON_CANCEL)) {
-        showChoicePick();
+        backFromChoice();
       }
       return;
     }
@@ -13144,8 +13507,15 @@ function start() {
       game.setMouseTarget(target.x, target.y);
     }
     pollPad();
+    // 説明の画面があるステージに、プレイの途中で入った（v138）：ゲームを止めて説明を出す
+    if (game.state.guidePending && !choice.open && !game.state.title) {
+      openGuideInPlay();
+    }
     if (choice.open && choice.step === 'explain') {
       drawChoiceDemo(dt);
+    }
+    if (choice.open && choice.step === 'spin') {
+      drawSpinDemo(dt);
     }
     game.update(dt);
     renderer.render();
