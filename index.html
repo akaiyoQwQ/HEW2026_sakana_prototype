@@ -1683,6 +1683,12 @@ const CONFIG = {
   CAMERA_LEAD_TIME: 0.1,        // 秒。速いほど先を多く見せる（v129）。今の速さでこの秒数に進む距離を、ずらす量に足す。0 にすると足さない
   CAMERA_LEAD_MAX_RATIO: 0.5,   // 0〜1。魚が画面の真ん中からずれる量の上限。画面に映る範囲の半分（横は幅、縦は高さ）に対する割合。
                                 // 速いとカメラが引いて映る範囲が広がるので、px ではなく割合で決める
+  // ドリフトをためている間のカメラ（v150）。狙う先を見せるために、カメラをカーソルの方へ寄せる
+  DRIFT_CAMERA_AIM_RATIO: 0.5,  // 0〜1。カメラの目標を、魚からカーソルへ向かってこの割合の所に置く。0.5 で、寄りきった時に画面の真ん中が魚とカーソルのちょうど中間になる
+                                // （カメラが動くとカーソルの指す場所も一緒に動くので、寄りきった時のずれは「カーソルの画面の真ん中からのずれ × 割合 ÷ (1 − 割合)」になる）
+  DRIFT_CAMERA_AIM_FOLLOW: 6,   // 1/秒。ためている間に、カメラが目標へ寄る速さ。大きいほどパッと寄る（6 で、ためきる 0.6 秒の間に8割ほど寄る）
+  DRIFT_CAMERA_AIM_MAX_RATIO: 0.6, // 0〜1。寄せる量の上限。魚が画面の真ん中からずれる量の、画面に映る範囲の半分（横は幅、縦は高さ）に対する割合
+  DRIFT_CAMERA_AIM_PAD_DIST: 360, // px。ゲームパッド・方向キーの時に、倒している向きへ寄せる距離（カーソルがないので決まった距離にする）
   CAMERA_FOLLOW: 6,             // 1/秒。カメラが魚に追いつく速さ。大きいほどぴったり追う
   GRID_SPACING: 200,            // px。背景の縦線（上下にスクロールするステージでは横線も）の間隔。速度感を出すため
   GRID_ALPHA: 0.08,             // 0〜1。背景の格子の濃さ。コンセプトアートには格子がないので、速度感が残るぎりぎりまで薄くする
@@ -8172,6 +8178,13 @@ function createGame() {
     let targetX = fish.pos.x + Math.cos(fish.moveAngle) * lead;
     let targetY = fish.pos.y + Math.sin(fish.moveAngle) * lead;
     let follow = CONFIG.CAMERA_FOLLOW;
+    // v150：ドリフトをためている間は、狙う先（カーソルの方）へカメラを寄せる。離したら、上のふだんの目標へ CAMERA_FOLLOW で戻る
+    const aim = driftCameraAim();
+    if (aim !== null) {
+      targetX = fish.pos.x + aim.x;
+      targetY = fish.pos.y + aim.y;
+      follow = CONFIG.DRIFT_CAMERA_AIM_FOLLOW;
+    }
     // ボスを倒した後のヒットストップの間は、倒した位置を真ん中に映す。終わったら魚の方へ戻る
     if (state.bossDownAt >= 0 && state.realTime - state.bossDownAt < CONFIG.BOSS_DEATH_HITSTOP) {
       targetX = state.bossDeathPos.x;
@@ -8180,6 +8193,41 @@ function createGame() {
     }
     cameraFollowStep(state.camera, targetX, targetY, follow, realDt);
     updateZoom(realDt);
+  }
+
+  // ドリフトをためている間に、カメラを魚からどれだけずらすか（v150）。ためていない時と、狙う先がない時は null。
+  // 方向キー・スティックを倒している時は、その向きへ DRIFT_CAMERA_AIM_PAD_DIST。
+  // そうでなければ（マウス・指）、魚からカーソルへ DRIFT_CAMERA_AIM_RATIO の所。
+  // どちらも、魚が画面の端へ行きすぎないように、映る範囲の半分の DRIFT_CAMERA_AIM_MAX_RATIO 倍（横と縦で別。だ円）までに抑える
+  function driftCameraAim() {
+    const fish = state.fish;
+    if (!fish.driftHeld) {
+      return null;
+    }
+    let offset = null;
+    const input = inputVector();
+    if (input.x !== 0 || input.y !== 0) {
+      const len = Math.hypot(input.x, input.y);
+      offset = vec2(input.x / len * CONFIG.DRIFT_CAMERA_AIM_PAD_DIST, input.y / len * CONFIG.DRIFT_CAMERA_AIM_PAD_DIST);
+    } else if (state.mouseSteer.known && state.inputMode !== 'pad') {
+      // ゲームパッドで遊んでいる時は、置いたままのマウスの位置を使わない（steerInput と同じ決まり）
+      const target = state.mouseSteer.target;
+      offset = vec2((target.x - fish.pos.x) * CONFIG.DRIFT_CAMERA_AIM_RATIO, (target.y - fish.pos.y) * CONFIG.DRIFT_CAMERA_AIM_RATIO);
+    }
+    if (offset === null) {
+      return null;
+    }
+    // 魚はためている間も少しずつ進むので、カメラはその分だけ遅れて追う（遅れ ＝ 速さ ÷ 寄る速さ）。
+    // 遅れたぶんを先に足して、寄りきった時にちょうど狙った所（中間）で落ち着くようにする（ふだんのカメラの cameraLeadDistance と同じ考え方）
+    const lag = totalSpeed() / CONFIG.DRIFT_CAMERA_AIM_FOLLOW;
+    offset = vec2(offset.x + Math.cos(fish.moveAngle) * lag, offset.y + Math.sin(fish.moveAngle) * lag);
+    const capX = state.viewSize.x / 2 * CONFIG.DRIFT_CAMERA_AIM_MAX_RATIO;
+    const capY = state.viewSize.y / 2 * CONFIG.DRIFT_CAMERA_AIM_MAX_RATIO;
+    const over = Math.sqrt((offset.x / capX) * (offset.x / capX) + (offset.y / capY) * (offset.y / capY));
+    if (over > 1) {
+      offset = vec2(offset.x / over, offset.y / over);
+    }
+    return offset;
   }
 
   // 速さから目標の引き具合を決めて、なめらかに近づける。引く時は速く、戻る時はゆっくり
