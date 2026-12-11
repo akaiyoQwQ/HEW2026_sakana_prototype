@@ -713,10 +713,31 @@ const CHOICE_TEXT = {
   },
 };
 
+// ドリフトの説明の画面（v148）の文。ステージ8を始める前に出す。作りは回転アタックの説明（SPIN_GUIDE_TEXT）と同じ。文面は仮
+const DRIFT_GUIDE_TEXT = {
+  lines: {
+    mouse: ['ドリフトが使えるようになった！', '左クリックを押している間、スピードを落として素早く曲がれる！', 'ためきってから離すとダッシュ！曲がり角の手前で使おう！'],
+    touch: ['ドリフトが使えるようになった！', 'ドリフトボタンを押している間、スピードを落として素早く曲がれる！', 'ためきってから離すとダッシュ！曲がり角の手前で使おう！'],
+    pad: ['ドリフトが使えるようになった！', 'RBボタンを押している間、スピードを落として素早く曲がれる！', 'ためきってから離すとダッシュ！曲がり角の手前で使おう！'],
+  },
+  ok: {
+    mouse: 'OK!',
+    touch: 'OK!',
+    pad: 'Aボタンで開始！',
+  },
+  // 見本の中で、押すボタンの絵に添える文字
+  button: {
+    mouse: '左クリック',
+    touch: 'ドリフト',
+    pad: 'RB',
+  },
+};
+
 // 回転アタックの説明の画面（v138）の文。ステージ4を始める前に出す。lines は入力の種類ごとの3行、ok は開始のボタンの文
 const SPIN_GUIDE_TEXT = {
   lines: {
-    mouse: ['回転アタックが使えるようになった！', '左クリックで回転だ！', '岩は回転でぶっ壊せ！'],
+    // v148：マウスの回転は右クリック（SPIN_MOUSE_BUTTON）。v138 から「左クリック」と書いていたのは誤りだったので直した（左クリックはドリフト）
+    mouse: ['回転アタックが使えるようになった！', '右クリックで回転だ！', '岩は回転でぶっ壊せ！'],
     touch: ['回転アタックが使えるようになった！', '回転ボタンで回転だ！', '岩は回転でぶっ壊せ！'],
     pad: ['回転アタックが使えるようになった！', 'Bボタンで回転だ！', '岩は回転でぶっ壊せ！'],
   },
@@ -727,7 +748,7 @@ const SPIN_GUIDE_TEXT = {
   },
   // 見本の中で、押すボタンの絵に添える文字
   button: {
-    mouse: '左クリック',
+    mouse: '右クリック',
     touch: '回転',
     pad: 'B',
   },
@@ -836,6 +857,16 @@ const CONFIG = {
   SPIN_GUIDE_DEMO_DEBRIS_SIZE: 22, // px。破片の大きさ
   SPIN_GUIDE_DEMO_BUTTON_POS: vec2(130, 270), // px（図の座標）。押すボタンの絵の中心
   SPIN_GUIDE_DEMO_BUTTON_RADIUS: 46, // px。押すボタンの絵の半径
+  // ドリフトの説明の見本（v148）。カジキが左から泳いできて、押している間は遅くなって頭の向きを変え、ためきって離すとその向きへダッシュする
+  DRIFT_GUIDE_DEMO_START: vec2(-640, 150), // px（ステージの座標。図の真ん中が 0）。カジキが泳ぎ始める位置
+  DRIFT_GUIDE_DEMO_SPEED: 600,  // px/秒。押す前のカジキの速さ
+  DRIFT_GUIDE_DEMO_PRESS_X: -260, // px。ここまで来たらボタンを押す
+  DRIFT_GUIDE_DEMO_SLOW_RATIO: 0.25, // 倍。押している間に、速さがここまで落ちる（ためきるまでの時間で、だんだん落とす）
+  DRIFT_GUIDE_DEMO_TURN_DEG: -50, // 度。押している間に頭を向ける向き（上がマイナス。右上へ）
+  DRIFT_GUIDE_DEMO_HOLD_EXTRA: 0.25, // 秒。ためきってから離すまでの間（ためきったことが見えるように少し待つ）
+  DRIFT_GUIDE_DEMO_DASH_SPEED: 1300, // px/秒。離した後のダッシュの速さ
+  DRIFT_GUIDE_DEMO_LOOP_TIME: 3.0, // 秒。1回ぶんの長さ。過ぎたら最初からくり返す
+  DRIFT_GUIDE_DEMO_GAUGE_SCALE: 2.2, // 倍。ためのゲージ（ゲームの DRIFT_GAUGE_*）を、図で見やすいように大きく描く倍率
   SPIN_GUIDE_DEMO_BUTTON_FLASH: 0.35, // 秒。押した瞬間から、ボタンの絵を光らせておく長さ
   CHOICE_DEMO_BUBBLES: 40,      // 個。水に浮かぶ泡の数。泡は水に止まっているので、魚が進むと後ろへ流れて見える
   CHOICE_DEMO_BUBBLE_SIZE: 4,   // px（図の座標）。泡の半径
@@ -1423,6 +1454,8 @@ const CONFIG = {
   URCHIN_SPRITE_SOURCE_SIZE: 64, // ドット。絵の中で、トゲが伸びきったコマの直径。URCHIN_SPRITE_SIZE ÷ これ が拡大の倍率
   URCHIN_SPRITE_ALPHA_CUT: 128, // 0〜255。絵のふちのぼけた所のうち、これより薄い所は描かない
   URCHIN_SPRITE_COLORS: ['#ffffff', '#080404', '#1c2033', '#222b46', '#242c47', '#27324c', '#2a3957', '#2d4063', '#394658', '#8c8b57', '#f8eb3f'], // ウニの絵に使っている色。ドットの層の色の一覧に足す（足さないと別の色に寄せられる）
+  URCHIN_CLUSTER_STEPS: [14, 19, 26], // 絵の単位。もこもこ（v148）の半径がこの値以上になるごとに、かたまりのウニを1個増やす（14 未満は1個、26 以上は4個）
+  URCHIN_CLUSTER_TURN_DEG: 137.5, // 度。かたまりの番号ごとに、ウニの並びの向きを回す量
   URCHIN_SEED: 31,              // トゲのばらつきの乱数の種
   // ウニの電気（v117）。当たってはいけないと一目で分かるように、まわりにビリビリを出す。見た目だけで当たり判定は変えない
   URCHIN_SPARK_RING_CHANCE: 0.65, // 0〜1。隣り合うトゲの先どうしを稲妻でつなぐ割合（毎回くじで決めるので、つながる所がちらつく）
@@ -2637,6 +2670,25 @@ const SKETCH_B4 = {
   goal: [2565, 161.5],
 };
 
+// ステージ8（v148）。どりゃどりゃさんの設計図「ステージ8　ドリフトを活用させるステージ」（横 2560 単位）から読み取った形。
+// ドリフトを覚えるステージ。鋭い折り返しを3回くり返して慣れさせ → ウニを足して調整を求め → まっすぐな下りで勢いを出し → ウニだらけの登り → ウニにはさまれた通路を抜けてゴール。
+// 壁の線は、設計図の線そのものに点を吸い付けて読み取った（目で読むと通路の太さがずれたため）。
+// scale：設計図の岩が今の「大きい岩」（ROCK_RADIUS_BIG）と同じ大きさになるように、地形と置き物の位置を全体に縮める倍率。岩・ウニ・雑魚そのものの大きさは変えない。
+// urchinBlobs：設計図の「あたったらダメなもの」（もこもこ）の [中心 x, 中心 y, 半径]。大きさに応じてウニ1〜4個のかたまりに置きかえる（URCHIN_CLUSTER_STEPS）。
+const SKETCH_B8 = {
+  start: [30, 407],
+  startDeg: 0,
+  scale: 0.67,
+  top: [[0.0, 378.0], [176.5, 379.4], [190.0, 377.0], [208.7, 370.7], [226.6, 358.5], [242.0, 340.0], [290.4, 266.1], [301.0, 246.5], [308.1, 228.6], [328.9, 247.1], [359.4, 270.4], [449.4, 335.9], [477.6, 354.1], [487.1, 356.3], [491.0, 355.0], [498.3, 345.2], [540.6, 314.0], [552.5, 303.2], [554.4, 299.5], [559.2, 298.2], [565.8, 292.8], [601.8, 257.3], [612.0, 244.4], [616.4, 242.9], [665.0, 181.4], [745.4, 88.4], [748.0, 82.0], [747.6, 86.7], [755.7, 87.2], [866.1, 312.5], [883.5, 350.9], [897.5, 366.6], [904.4, 371.2], [906.1, 375.4], [914.8, 384.1], [937.2, 401.9], [993.0, 452.0], [1001.0, 455.2], [1010.0, 456.0], [1014.0, 454.7], [1028.9, 440.5], [1042.4, 429.6], [1067.4, 402.1], [1108.9, 351.1], [1197.5, 233.0], [1246.5, 176.5], [1276.0, 154.0], [1287, 165], [1300, 180], [1318, 217], [1333, 245], [1343, 275], [1350, 295], [1365.0, 315.8], [1374.4, 323.2], [1376.7, 327.1], [1425.5, 357.5], [1463.3, 387.5], [1470.7, 389.4], [1478.5, 394.4], [1487.0, 397.0], [1500.0, 400.0], [1530.0, 402.0], [1550.0, 410.0], [1570.0, 425.0], [1600.0, 452.0], [1640.0, 480.0], [1700.0, 530.0], [1720.0, 543.0], [1732.0, 545.0], [1740.0, 515.0], [1760.0, 462.0], [1820.0, 330.0], [1840.0, 290.0], [1891, 159], [1920.0, 115.0], [1930.0, 88.0], [1937.0, 82.0], [2215.0, 82.0], [2270.0, 118.0], [2325, 118]],
+  bottom: [[0.0, 431.0], [180.6, 430.9], [184.7, 428.6], [223.5, 420.4], [235.9, 414.1], [245.9, 406.5], [269.6, 378.2], [302.3, 325.9], [315.2, 299.3], [321.1, 283.3], [326.3, 280.7], [339.3, 291.8], [351.0, 305.9], [395.6, 350.5], [490.0, 431.0], [535.3, 473.2], [540.4, 466.2], [608.1, 330.9], [609.8, 327.3], [609.4, 322.6], [621.6, 305.9], [636.9, 272.2], [643.7, 261.2], [644.2, 256.5], [668.4, 229.5], [675.2, 225.1], [689.9, 221.3], [698.4, 227.7], [836.7, 357.9], [859.0, 382.7], [869.3, 390.1], [1018.5, 532.3], [1068.5, 568.4], [1104.3, 589.5], [1115.7, 590.8], [1124.9, 593.2], [1132.4, 581.6], [1147.5, 547.9], [1160.1, 509.2], [1169.9, 461.6], [1175.7, 445.7], [1174.8, 441.4], [1183.2, 400.7], [1184.1, 379.8], [1195.2, 335.8], [1204.2, 307.8], [1222.0, 265.5], [1226.0, 260.7], [1405.4, 392.0], [1424.2, 410.2], [1441.5, 420.1], [1448.2, 441.0], [1455.9, 468.8], [1456.6, 481.1], [1460.2, 498.1], [1470.0, 517.1], [1484.4, 536.9], [1493.6, 546.3], [1535.4, 580.7], [1555.5, 594.7], [1580.5, 609.2], [1584.8, 610.1], [1590.9, 616.0], [1608.8, 626.6], [1684.5, 667.5], [1733.6, 685.9], [1765.0, 701.0], [1910.0, 702.0], [1918.0, 698.0], [1925.0, 650.0], [1935.0, 600.0], [1950.0, 550.0], [1975.0, 480.0], [2005.0, 420.0], [2010.0, 400.0], [2020.0, 221.0], [2215.0, 218.0], [2265.0, 182.0], [2325, 182]],
+  urchinsWall: [],
+  urchinsFree: [],
+  urchinBlobs: [[1056, 453, 22], [1268, 172, 17], [1295, 217, 15], [1322, 258, 14], [1515, 420, 18], [1540, 440, 17], [1563, 478, 14], [1598, 463, 12], [1625, 502, 22], [1590, 535, 20], [1650, 565, 20], [1690, 540, 17], [1700, 590, 17], [1733, 560, 20], [1840, 295, 15], [1838, 335, 17], [1828, 385, 24], [1812, 425, 22], [1785, 470, 20], [1768, 515, 17], [1985, 255, 22], [1975, 310, 27], [1970, 370, 30], [1950, 430, 33], [1920, 490, 25], [1885, 575, 25], [1855, 610, 22], [1900, 605, 12], [1820, 678, 23], [1885, 678, 22], [2007, 105, 22], [2050, 103, 25], [2100, 103, 25], [2150, 100, 22], [2195, 97, 20], [2228, 105, 15], [1990, 195, 24], [2047, 195, 24], [2100, 197, 24], [2155, 195, 24], [2200, 197, 20], [2240, 195, 12]],
+  enemies: [[573, 342], [770, 193], [838, 316], [1120, 485], [1262, 243], [1288, 270], [1317, 296], [1560, 570], [1838, 497], [1778, 602], [1988, 145], [2142, 145], [2170, 147], [2195, 147], [2215, 147], [2244, 145]],
+  breakRocks: [[341, 273, 'normal'], [590, 303, 'big'], [811, 270, 'big'], [1132, 375, 'big'], [1812, 547, 'big'], [2045, 142, 'big'], [2100, 145, 'big']],
+  goal: [2290, 150],
+};
+
 // 折れ線 line の上で点 p に一番近い点
 function nearestOnLine(line, p) {
   let best = null;
@@ -2675,7 +2727,13 @@ function resampleLine(line, step) {
 
 function wallStage(def, opts) {
   const k = CONFIG.SKETCH_B_SCALE;
-  const P = function (p) { return vec2((p[0] - def.start[0]) * k, (p[1] - def.start[1]) * k); };
+  // scale（v148）：地形と置き物の位置だけを全体に縮める倍率。岩の半径・海流の幅など、大きさそのものには掛けない（k のまま）
+  let sketchScale = 1;
+  if (def.scale !== undefined) {
+    sketchScale = def.scale;
+  }
+  const kPos = k * sketchScale;
+  const P = function (p) { return vec2((p[0] - def.start[0]) * kPos, (p[1] - def.start[1]) * kPos); };
   const startAngle = def.startDeg * SKETCH_DEG;
   const dir = vec2(Math.cos(startAngle), Math.sin(startAngle));
   const introTime = CONFIG.INTRO_ENTER_TIME + CONFIG.COUNTDOWN_FROM * CONFIG.COUNTDOWN_STEP;
@@ -2823,6 +2881,34 @@ function wallStage(def, opts) {
     const q = P(movePoint(p));
     urchins.push({ x: q.x, y: q.y, wallNormal: null });
   }
+  // もこもこ（v148）。設計図の大きなかたまり1つを、ウニ何個かのかたまりに置きかえる。
+  // 個数は、縮めた後の半径（絵の単位）が URCHIN_CLUSTER_STEPS のしきい値を1つ越えるごとに1個増える。
+  // ウニは、かたまりの中心のまわりに同じ角度の間隔で並べ、ウニの絵の外側がもこもこの外側にそろう距離に置く。
+  // 並びの向きは、かたまりの番号ごとに URCHIN_CLUSTER_TURN_DEG ずつ回して、全部が同じ向きにそろわないようにする
+  if (def.urchinBlobs) {
+    for (let i = 0; i < def.urchinBlobs.length; i++) {
+      const blob = def.urchinBlobs[i];
+      const center = P(movePoint([blob[0], blob[1]]));
+      const radiusUnit = blob[2] * sketchScale;
+      let count = 1;
+      for (const stepRadius of CONFIG.URCHIN_CLUSTER_STEPS) {
+        if (radiusUnit >= stepRadius) {
+          count++;
+        }
+      }
+      if (count === 1) {
+        urchins.push({ x: center.x, y: center.y, wallNormal: null });
+        continue;
+      }
+      const ring = radiusUnit * k - CONFIG.URCHIN_SPRITE_SIZE / 2;
+      const turn = i * CONFIG.URCHIN_CLUSTER_TURN_DEG * SKETCH_DEG;
+      for (let n = 0; n < count; n++) {
+        // 一周（2π）を個数で等分する。TAU はこの関数より後で定義しているので、ここでは Math.PI から作る
+        const a = turn + n * Math.PI * 2 / count;
+        urchins.push({ x: center.x + Math.cos(a) * ring, y: center.y + Math.sin(a) * ring, wallNormal: null });
+      }
+    }
+  }
 
   // 雑魚。細い所（③の通路など）で、雑魚の体が壁にめり込む位置に描かれているものは、その場所の上下の壁の真ん中へ寄せる。
   // 絵の × は通路の真ん中のつもりで描かれていて、通路が雑魚とほぼ同じ太さなので、少しのずれでもめり込んで見えるため（v108）
@@ -2962,7 +3048,7 @@ function wallStage(def, opts) {
     goalRadius: 0,
     goalWall: true,
     abilities: opts.abilities,
-    // 始める前に出す説明の画面（v138）。'spin' なら回転アタックの説明。なければ undefined
+    // 始める前に出す説明の画面（v138）。'spin' なら回転アタックの説明、'drift' ならドリフトの説明（v148）。なければ undefined
     guide: opts.guide,
     gimmicks: {
       urchins: urchins,
@@ -3239,6 +3325,7 @@ const STAGES_NORMAL = [
 const SKETCH_B1_BOT_TIME = 31.2; // 秒。何も倒さないボットがゴールの壁を突き破るまでのタイム（v116 で②を消して測り直し。v113 は 33.9）。制限時間は 31.2 × 2.5 = 78 秒
 const SKETCH_B2_BOT_TIME = 27.3; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v119 で海流の幅を変えて測り直し。v118 は 28.63）。制限時間は 27.3 × 2.5 ≒ 68.3 秒
 const SKETCH_B4_BOT_TIME = 24.3; // 秒。何も倒さないボットが、回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v145 でゴールを右へ 29 ずらして測り直し。v143 は 24.1）。制限時間は 24.3 × 2.5 = 60.75 秒
+const SKETCH_B8_BOT_TIME = 28.9; // 秒。何も倒さないボットが、ドリフトを使わずに回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v148）。制限時間は 28.9 × 2.5 = 72.25 秒
 const BOSS3_STAGE_LENGTH = 400000; // px。ステージ3の通路の長さ。制限時間のうちには泳ぎきれない長さ（終わりなく続く道に見せる）
 const STAGES_FRESH = [
   wallStage(SKETCH_B1, { label: 'STAGE 1', timeLimit: SKETCH_B1_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
@@ -3248,6 +3335,8 @@ const STAGES_FRESH = [
   chaseStage(SKETCH_B3, { label: 'STAGE 3  Boss', length: BOSS3_STAGE_LENGTH, timeLimit: CONFIG.BOSS3_TIME_LIMIT, abilities: { spin: false, drift: false } }),
   // ステージ4（v138）。サメを倒して回転アタックが解放される。ドリフトはまだ封じる
   wallStage(SKETCH_B4, { label: 'STAGE 4', timeLimit: SKETCH_B4_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: false }, guide: 'spin' }),
+  // ステージ8（v148）。ドリフトが解放される。設計図の番号のまま「STAGE 8」と出す（5〜7は空き番）
+  wallStage(SKETCH_B8, { label: 'STAGE 8', timeLimit: SKETCH_B8_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: true }, guide: 'drift' }),
 ];
 const STAGES_BOSS = STAGES_MAP_OLD.filter(function (stage) { return stage.type === 'boss'; }).concat([STAGE_KANI]);
 
@@ -12327,7 +12416,7 @@ function start() {
   // setName / index：メニューで選んだステージ。demo：説明の図の中の魚とカメラ（resetChoiceDemo で作る）
   // v138：step に 'spin'（回転アタックの説明）を足した。inPlay は、プレイの途中（次のステージへ進んだ時・ステージセレクト）で出した時 true。
   // spinDemo は回転の見本の中の様子（resetSpinDemo で作る）
-  const choice = { open: false, step: 'pick', mode: 'mouse', setName: null, index: 0, demo: null, inPlay: false, spinDemo: null };
+  const choice = { open: false, step: 'pick', mode: 'mouse', setName: null, index: 0, demo: null, inPlay: false, spinDemo: null, driftDemo: null };
   function isFingerDevice() {
     return fingerQuery.matches;
   }
@@ -12361,21 +12450,37 @@ function start() {
       choiceLines.appendChild(div);
     }
   }
-  // 回転アタックの説明（v138）。操作の説明と同じ画面の作り（図・文・OK）を使い、中身だけ入れ替える
-  function showSpinGuide() {
-    choice.step = 'spin';
-    setChoiceLines(SPIN_GUIDE_TEXT.lines[choice.mode]);
-    choiceOk.textContent = SPIN_GUIDE_TEXT.ok[choice.mode];
+  // ステージを始める前の説明（v138 回転アタック / v148 ドリフト）。操作の説明と同じ画面の作り（図・文・OK）を使い、中身だけ入れ替える。
+  // kind は 'spin' か 'drift'（ステージの guide）。choice.step にもそのまま入れる
+  function guideText(kind) {
+    if (kind === 'drift') {
+      return DRIFT_GUIDE_TEXT;
+    }
+    return SPIN_GUIDE_TEXT;
+  }
+  function isGuideStep(step) {
+    return step === 'spin' || step === 'drift';
+  }
+  function showGuide(kind) {
+    const text = guideText(kind);
+    choice.step = kind;
+    setChoiceLines(text.lines[choice.mode]);
+    choiceOk.textContent = text.ok[choice.mode];
     // プレイの途中で出した時は戻る先がないので、戻り方の案内は出さない
     if (choice.inPlay) {
       choiceExplainHint.textContent = '';
     } else {
       choiceExplainHint.textContent = SPIN_GUIDE_TEXT.backHint;
     }
-    resetSpinDemo();
     choicePick.hidden = true;
     choiceExplain.hidden = false;
-    drawSpinDemo(0);
+    if (kind === 'drift') {
+      resetDriftDemo();
+      drawDriftDemo(0);
+    } else {
+      resetSpinDemo();
+      drawSpinDemo(0);
+    }
   }
   // プレイの途中（次のステージへ進んだ時・ステージセレクト）で、説明の画面を出す。出している間はゲームを止める
   function openGuideInPlay() {
@@ -12383,7 +12488,7 @@ function start() {
     choice.mode = game.state.inputMode;
     choice.open = true;
     game.setPaused(true);
-    showSpinGuide();
+    showGuide(game.currentStage().guide);
     choiceScreen.hidden = false;
   }
   // ステージに、始める前の説明の画面があるか
@@ -12403,8 +12508,8 @@ function start() {
   }
   function confirmChoice() {
     // 操作の説明で OK：始めるステージに回転アタックの説明があれば、先にそれを出す（v138）
-    if (choice.step === 'explain' && stageGuide(choice.setName, choice.index) === 'spin') {
-      showSpinGuide();
+    if (choice.step === 'explain' && stageGuide(choice.setName, choice.index)) {
+      showGuide(stageGuide(choice.setName, choice.index));
       return;
     }
     // プレイの途中で出した説明で OK：止めていたゲームを続ける
@@ -12443,8 +12548,8 @@ function start() {
   });
   // Esc：選ぶ画面ならメニュー（ステージの一覧）へ、説明の画面なら選ぶ画面へ
   function backFromChoice() {
-    if (choice.step === 'spin') {
-      // 回転アタックの説明からは、操作の説明へ戻る。プレイの途中で出した時は戻る先がないので何もしない
+    if (isGuideStep(choice.step)) {
+      // 回転アタック・ドリフトの説明からは、操作の説明へ戻る。プレイの途中で出した時は戻る先がないので何もしない
       if (!choice.inPlay) {
         showChoiceExplain(choice.mode);
       }
@@ -12667,11 +12772,9 @@ function start() {
       d.age += dt;
     }
   }
-  function drawSpinDemo(dt) {
-    stepSpinDemo(dt);
-    const demo = choice.spinDemo;
+  // 見本の背景（水の色と泡）。回転アタックとドリフトの見本で同じものを使う（v148 で関数にまとめた）
+  function drawGuideDemoBackdrop(bubbles) {
     const size = CONFIG.CHOICE_DEMO_SIZE;
-    const k = CONFIG.CHOICE_DEMO_VIEW_SCALE;
     const c = demoCtx;
     const grad = c.createLinearGradient(0, 0, 0, size.y);
     grad.addColorStop(0, demoColors.waterTop);
@@ -12680,11 +12783,19 @@ function start() {
     c.fillStyle = grad;
     c.fillRect(0, 0, size.x, size.y);
     c.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    for (const b of demo.bubbles) {
+    for (const b of bubbles) {
       c.beginPath();
       c.arc(b.x, b.y, CONFIG.CHOICE_DEMO_BUBBLE_SIZE, 0, TAU);
       c.fill();
     }
+  }
+  function drawSpinDemo(dt) {
+    stepSpinDemo(dt);
+    const demo = choice.spinDemo;
+    const size = CONFIG.CHOICE_DEMO_SIZE;
+    const k = CONFIG.CHOICE_DEMO_VIEW_SCALE;
+    const c = demoCtx;
+    drawGuideDemoBackdrop(demo.bubbles);
     // 岩。ゲームのひび割れ岩と同じ形（breakableShape）と色
     if (demo.rockAlive) {
       const center = spinDemoToScreen(CONFIG.SPIN_GUIDE_DEMO_ROCK_X, 0);
@@ -12756,7 +12867,7 @@ function start() {
     if (demo.spinTimer > 0) {
       drawSpinDemoFx(fx.front, fishScreen, demo.spinTimer, k);
     }
-    drawSpinDemoButton(demo);
+    drawSpinDemoButton(demo, SPIN_GUIDE_TEXT.button[choice.mode]);
   }
   // 回転エフェクトの今のコマを描く。コマの決め方はゲームの drawSpinFx と同じ（残り時間から進み具合を出す）
   function drawSpinDemoFx(sheet, pos, spinTimer, scale) {
@@ -12776,7 +12887,7 @@ function start() {
     c.drawImage(sheet, col * fw, row * fh, fw, fh, pos.x + CONFIG.SPIN_FX_OFFSET.x * scale - w / 2, pos.y + CONFIG.SPIN_FX_OFFSET.y * scale - h / 2, w, h);
   }
   // 押すボタンの絵。丸の中に文字（左クリック / 回転 / B）。押した瞬間から SPIN_GUIDE_DEMO_BUTTON_FLASH の間、光らせて少し大きくする
-  function drawSpinDemoButton(demo) {
+  function drawSpinDemoButton(demo, label) {
     const c = demoCtx;
     const pos = CONFIG.SPIN_GUIDE_DEMO_BUTTON_POS;
     let lit = 0;
@@ -12795,7 +12906,6 @@ function start() {
     c.strokeStyle = demoColors.outline;
     c.lineWidth = 4;
     c.stroke();
-    const label = SPIN_GUIDE_TEXT.button[choice.mode];
     // 文字は丸に収まる大きさにする（「左クリック」は5文字、「B」は1文字）
     let fontSize = Math.floor(CONFIG.SPIN_GUIDE_DEMO_BUTTON_RADIUS * 1.5 / label.length);
     if (fontSize > CONFIG.SPIN_GUIDE_DEMO_BUTTON_RADIUS) {
@@ -12810,6 +12920,112 @@ function start() {
       c.fillStyle = demoColors.fg;
     }
     c.fillText(label, pos.x, pos.y);
+  }
+
+  // ===== ドリフトの説明の見本（v148） =====
+  // カメラは動かさず、図の真ん中がステージの (0, 0)。左から泳いできたカジキが、押している間は遅くなりながら頭の向きだけ変え、
+  // ためきって離すと、頭の向きへ回転しながらダッシュする。ゲームの式そのものではなく、動きが伝わるように決めた台本どおりに動かす
+  function resetDriftDemo() {
+    const demo = {
+      time: 0,
+      pos: vec2(CONFIG.DRIFT_GUIDE_DEMO_START.x, CONFIG.DRIFT_GUIDE_DEMO_START.y),
+      angle: 0,           // 頭の向き（ラジアン）
+      moveAngle: 0,       // 進む向き。押している間は変わらない（横すべり）
+      phase: 'swim',      // 'swim'（泳ぐ）→ 'hold'（押している）→ 'dash'（離した後）
+      charge: 0,          // 押し続けた時間
+      spinTimer: 0,       // 離した後の回転の残り時間
+      pressedAt: -1,      // ボタンの絵を光らせるための時刻。押している間は毎フレーム今の時刻にする
+      bubbles: [],
+    };
+    const size = CONFIG.CHOICE_DEMO_SIZE;
+    for (let i = 0; i < CONFIG.CHOICE_DEMO_BUBBLES; i++) {
+      demo.bubbles.push(vec2(Math.random() * size.x, Math.random() * size.y));
+    }
+    choice.driftDemo = demo;
+  }
+  function stepDriftDemo(dt) {
+    const demo = choice.driftDemo;
+    demo.time += dt;
+    if (demo.time >= CONFIG.DRIFT_GUIDE_DEMO_LOOP_TIME) {
+      resetDriftDemo();
+      return;
+    }
+    let speed = CONFIG.DRIFT_GUIDE_DEMO_SPEED;
+    if (demo.phase === 'swim' && demo.pos.x >= CONFIG.DRIFT_GUIDE_DEMO_PRESS_X) {
+      demo.phase = 'hold';
+    }
+    if (demo.phase === 'hold') {
+      demo.charge += dt;
+      demo.pressedAt = demo.time;
+      // ためきるまでの間に、速さを SLOW_RATIO までだんだん落とし、頭を TURN_DEG まで回す
+      const t = clamp(demo.charge / CONFIG.DRIFT_CHARGE_TIME, 0, 1);
+      speed = CONFIG.DRIFT_GUIDE_DEMO_SPEED * (1 + (CONFIG.DRIFT_GUIDE_DEMO_SLOW_RATIO - 1) * t);
+      demo.angle = CONFIG.DRIFT_GUIDE_DEMO_TURN_DEG * Math.PI / 180 * t;
+      if (demo.charge >= CONFIG.DRIFT_CHARGE_TIME + CONFIG.DRIFT_GUIDE_DEMO_HOLD_EXTRA) {
+        demo.phase = 'dash';
+        demo.moveAngle = demo.angle;
+        demo.spinTimer = CONFIG.SPIN_DURATION;
+      }
+    }
+    if (demo.phase === 'dash') {
+      speed = CONFIG.DRIFT_GUIDE_DEMO_DASH_SPEED;
+      demo.spinTimer = Math.max(0, demo.spinTimer - dt);
+    }
+    demo.pos.x += Math.cos(demo.moveAngle) * speed * dt;
+    demo.pos.y += Math.sin(demo.moveAngle) * speed * dt;
+  }
+  function drawDriftDemo(dt) {
+    stepDriftDemo(dt);
+    const demo = choice.driftDemo;
+    const k = CONFIG.CHOICE_DEMO_VIEW_SCALE;
+    const c = demoCtx;
+    drawGuideDemoBackdrop(demo.bubbles);
+    const fishScreen = spinDemoToScreen(demo.pos.x, demo.pos.y);
+    // 離した後は、回転エフェクトとカジキを頭の向きに回して描く（重ね方は回転アタックの見本と同じ：奥 → カジキ → 手前）
+    const fx = renderer.spinFxImages();
+    let squash = 1;
+    if (demo.spinTimer > 0) {
+      const roll = (CONFIG.SPIN_DURATION - demo.spinTimer) * CONFIG.ROLL_VISUAL_RPS * TAU;
+      squash = Math.max(0.08, Math.abs(Math.cos(roll)));
+    }
+    c.save();
+    c.translate(fishScreen.x, fishScreen.y);
+    c.rotate(demo.angle);
+    c.translate(-fishScreen.x, -fishScreen.y);
+    if (demo.spinTimer > 0) {
+      drawSpinDemoFx(fx.back, fishScreen, demo.spinTimer, k);
+    }
+    c.save();
+    c.translate(0, fishScreen.y);
+    c.scale(1, squash);
+    c.translate(0, -fishScreen.y);
+    drawDemoFish(fishScreen, 0, k);
+    c.restore();
+    if (demo.spinTimer > 0) {
+      drawSpinDemoFx(fx.front, fishScreen, demo.spinTimer, k);
+    }
+    c.restore();
+    // 押している間は、ゲームと同じ場所（カジキの真上）にためのゲージを出す。ためきったら輪を白くする
+    if (demo.phase === 'hold') {
+      const gk = k * CONFIG.DRIFT_GUIDE_DEMO_GAUGE_SCALE;
+      const gx = fishScreen.x + CONFIG.DRIFT_GAUGE_OFFSET.x * gk;
+      const gy = fishScreen.y + CONFIG.DRIFT_GAUGE_OFFSET.y * gk;
+      const ratio = clamp(demo.charge / CONFIG.DRIFT_CHARGE_TIME, 0, 1);
+      c.lineWidth = CONFIG.DRIFT_GAUGE_WIDTH * gk;
+      c.strokeStyle = 'rgba(255, 255, 255, ' + CONFIG.DRIFT_GAUGE_BG_ALPHA + ')';
+      c.beginPath();
+      c.arc(gx, gy, CONFIG.DRIFT_GAUGE_RADIUS * gk, 0, TAU);
+      c.stroke();
+      if (ratio >= 1) {
+        c.strokeStyle = demoColors.fg;
+      } else {
+        c.strokeStyle = demoColors.goal;
+      }
+      c.beginPath();
+      c.arc(gx, gy, CONFIG.DRIFT_GAUGE_RADIUS * gk, -Math.PI / 2, -Math.PI / 2 + TAU * ratio);
+      c.stroke();
+    }
+    drawSpinDemoButton(demo, DRIFT_GUIDE_TEXT.button[choice.mode]);
   }
 
   // 魚の絵。ゲームと同じ大きさ（PLAYER_SPRITE_LENGTH）に、図の縮め方 scale を掛けて描く
@@ -13735,6 +13951,9 @@ function start() {
     }
     if (choice.open && choice.step === 'spin') {
       drawSpinDemo(dt);
+    }
+    if (choice.open && choice.step === 'drift') {
+      drawDriftDemo(dt);
     }
     game.update(dt);
     renderer.render();
