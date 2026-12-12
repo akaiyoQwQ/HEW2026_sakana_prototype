@@ -773,10 +773,11 @@ const CONFIG = {
   CURSOR_HELD_FILL_ALPHA: 0.35, // 左ボタンを押している間に、輪の中を塗る濃さ（0〜1）
   CURSOR_CROSS_LENGTH: 20,      // px。輪に付ける十字の線1本の長さ（v163）。輪をまたいで外へ出る。明るい背景で輪だけだと見失うので、形で見つけやすくする
   CURSOR_CROSS_GAP: 10,         // px。十字の真ん中のすき間（中心から線の始まりまで）。狙っている点が線で隠れないようにあける
+  AIM_ARROW_PIVOT: vec2(0, 7.5), // px（カジキの向き基準。X は前、Y は右手側）。矢印が回る中心の、カジキの中心からのずれ（v164）。絵の口先が体の中心の線から 7.5px ずれているので、向きが合った時に矢印が口先の線に乗るように合わせる
   AIM_ARROW_DIST: 90,           // px（画面の座標）。カジキの中心から、カーソルの方向を指す矢印（三角形）の底辺までの距離（v163）
-  AIM_ARROW_SIZE: vec2(26, 22), // px。矢印の長さ（底辺からとがった先まで）と、底辺の幅
-  AIM_ARROW_ALPHA: 0.6,         // 0〜1。ふだん（白）の濃さ
-  AIM_ARROW_ACCEL_ALPHA: 0.85,  // 0〜1。向きが合って加速している間（黄色）の濃さ。半透明のままだと海の青と混ざって黄緑にくすむので、白より濃くする
+  AIM_ARROW_SIZE: vec2(13, 11), // px。矢印の長さ（底辺からとがった先まで）と、底辺の幅
+  AIM_ARROW_ALPHA: 0.35,        // 0〜1。ふだん（白）の濃さ
+  AIM_ARROW_ACCEL_ALPHA: 0.5,  // 0〜1。向きが合って加速している間（黄色）の濃さ。半透明のままだと海の青と混ざって黄緑にくすむので、白より濃くする
   AIM_ARROW_OUTLINE: 2,         // px。矢印の濃いふちの太さ
   SETTING_INPUT_CAP_ON_DEFAULT: true, // 入力の上限を最初から ON にするか。ON なら入力ぶんが SETTING_INPUT_CAP_DEFAULT で止まる（v91 までと同じ手触り）
   SETTING_INPUT_CAP_DEFAULT: 700,   // px/秒。入力の上限の最初の値（上限を ON にした時に使う）
@@ -9710,7 +9711,11 @@ function createRenderer(game, canvas) {
     // 画面で見た大きさを一定に保つため、引いた分（zoom）を掛ける（ゲージと同じ決まり）
     const ux = dx / len;
     const uy = dy / len;
-    const base = vec2(fish.pos.x + ux * CONFIG.AIM_ARROW_DIST * zoom, fish.pos.y + uy * CONFIG.AIM_ARROW_DIST * zoom);
+    // 回る中心を、カジキの向きに合わせて AIM_ARROW_PIVOT だけずらす（絵と同じ座標なので zoom は掛けない）
+    const cosA = Math.cos(fish.angle);
+    const sinA = Math.sin(fish.angle);
+    const pivot = vec2(fish.pos.x + cosA * CONFIG.AIM_ARROW_PIVOT.x - sinA * CONFIG.AIM_ARROW_PIVOT.y, fish.pos.y + sinA * CONFIG.AIM_ARROW_PIVOT.x + cosA * CONFIG.AIM_ARROW_PIVOT.y);
+    const base = vec2(pivot.x + ux * CONFIG.AIM_ARROW_DIST * zoom, pivot.y + uy * CONFIG.AIM_ARROW_DIST * zoom);
     const tipLen = CONFIG.AIM_ARROW_SIZE.x * zoom;
     const half = CONFIG.AIM_ARROW_SIZE.y / 2 * zoom;
     let color = colors.flash;
