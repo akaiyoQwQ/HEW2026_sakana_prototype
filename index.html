@@ -518,6 +518,7 @@
       <button class="toggle" id="hudSpinToggle" type="button">回転 ON</button>
       <button class="toggle" id="hudDriftToggle" type="button">ドリフト ON</button>
       <button class="toggle" id="hudCursorToggle" type="button">カーソル ON</button>
+      <button class="toggle" id="hudArrowToggle" type="button">矢印 ON</button>
       <button class="toggle" id="hudStageButton" type="button">ステージ</button>
     </div>
   </div>
@@ -596,6 +597,7 @@
           <div class="name">回転アタック</div><button class="toggle" id="setSpin" type="button">ON</button>
           <div class="name">ドリフト</div><button class="toggle" id="setDrift" type="button">ON</button>
           <div class="name">カーソル</div><button class="toggle" id="setCursor" type="button">ON</button>
+          <div class="name">矢印</div><button class="toggle" id="setArrow" type="button">ON</button>
           <div class="name">貫通モード</div><button class="toggle" id="setPierce" type="button">OFF</button>
           <div class="name">制限時間</div><button class="toggle" id="setTimeLimit" type="button">ON</button>
           <div class="name">入力の上限</div><button class="toggle" id="setInputCap" type="button">OFF</button>
@@ -767,15 +769,16 @@ const CONFIG = {
   GAME_TITLE: '鮮度限界突破',  // ゲームの名前。メニューの見出しとタブの名前に使う
   SETTING_TIME_LIMIT_DEFAULT: true, // 制限時間の最初の値。OFF なら時間切れで崩れない（ゲージは減り続けてランクも出る）
   SETTING_CURSOR_DEFAULT: true, // マウスの位置に輪を出すかの最初の値
+  SETTING_AIM_ARROW_DEFAULT: true, // カジキの周りに、カーソルの方向の矢印を出すかの最初の値（v165）
   CURSOR_RADIUS: 20,            // px（画面の座標）。マウスの位置の輪の半径
   CURSOR_LINE_WIDTH: 4,         // px。輪の線の太さ
   CURSOR_OUTLINE: 3,            // px。輪の外側と内側の濃いふちの太さ
   CURSOR_HELD_FILL_ALPHA: 0.35, // 左ボタンを押している間に、輪の中を塗る濃さ（0〜1）
   CURSOR_CROSS_LENGTH: 20,      // px。輪に付ける十字の線1本の長さ（v163）。輪をまたいで外へ出る。明るい背景で輪だけだと見失うので、形で見つけやすくする
   CURSOR_CROSS_GAP: 10,         // px。十字の真ん中のすき間（中心から線の始まりまで）。狙っている点が線で隠れないようにあける
-  AIM_ARROW_PIVOT: vec2(0, 7.5), // px（カジキの向き基準。X は前、Y は右手側）。矢印が回る中心の、カジキの中心からのずれ（v164）。絵の口先が体の中心の線から 7.5px ずれているので、向きが合った時に矢印が口先の線に乗るように合わせる
+  AIM_ARROW_PIVOT: vec2(0, 13.5), // v165 で 7.5 → 13.5（口先に重ならず、すぐ下に添うように 6px 下げた）。px（カジキの向き基準。X は前、Y は右手側）。矢印が回る中心の、カジキの中心からのずれ（v164）。絵の口先が体の中心の線から 7.5px ずれているので、向きが合った時に矢印が口先の線に乗るように合わせる
   AIM_ARROW_DIST: 90,           // px（画面の座標）。カジキの中心から、カーソルの方向を指す矢印（三角形）の底辺までの距離（v163）
-  AIM_ARROW_SIZE: vec2(13, 11), // px。矢印の長さ（底辺からとがった先まで）と、底辺の幅
+  AIM_ARROW_SIZE: vec2(19, 8),  // px。矢印の長さ（底辺からとがった先まで）と、底辺の幅
   AIM_ARROW_ALPHA: 0.35,        // 0〜1。ふだん（白）の濃さ
   AIM_ARROW_ACCEL_ALPHA: 0.5,  // 0〜1。向きが合って加速している間（黄色）の濃さ。半透明のままだと海の青と混ざって黄緑にくすむので、白より濃くする
   AIM_ARROW_OUTLINE: 2,         // px。矢印の濃いふちの太さ
@@ -1813,6 +1816,7 @@ const SETTINGS = {
   spin: true,                   // 回転アタック（右クリック・タッチの回転と、ドリフトを離した時の黄色い回転）
   drift: true,                  // ドリフト（左ボタン・スペース）
   cursor: CONFIG.SETTING_CURSOR_DEFAULT, // マウスの位置に輪を出すか
+  aimArrow: CONFIG.SETTING_AIM_ARROW_DEFAULT, // カーソルの方向の矢印を出すか（v165）。カーソルの輪とは別に切り替える（どちらが見やすいか比べられるように）
   timeLimit: CONFIG.SETTING_TIME_LIMIT_DEFAULT, // 制限時間。ステージを始める時に読む
   pierce: CONFIG.SETTING_PIERCE_DEFAULT, // 貫通モード（v136）。速い時に、ステージの壁以外の物を何でも貫ける
   inputCapOn: CONFIG.SETTING_INPUT_CAP_ON_DEFAULT, // 入力の上限を使うか
@@ -9693,8 +9697,8 @@ function createRenderer(game, canvas) {
   // カーソルを見失っても、カジキを見れば向けている方向が分かるようにする。向きが合って加速している間は黄色にして、加速できていることも伝える
   function drawAimArrow(state) {
     const fish = state.fish;
-    // 出すのはカーソルの輪と同じ時：設定が ON、マウスで遊んでいる、カーソルの位置が分かっている。スタート演出とクリア後は操作できないので出さない
-    if (!SETTINGS.cursor || state.inputMode === 'pad' || !state.mouseSteer.known) {
+    // 出すのは、矢印の設定が ON（v165。カーソルの輪とは別）、マウスで遊んでいる、カーソルの位置が分かっている時。スタート演出とクリア後は操作できないので出さない
+    if (!SETTINGS.aimArrow || state.inputMode === 'pad' || !state.mouseSteer.known) {
       return;
     }
     if (state.title || state.intro || state.cleared) {
@@ -13727,6 +13731,8 @@ function start() {
   const hudDriftToggle = document.getElementById('hudDriftToggle');
   const hudCursorToggle = document.getElementById('hudCursorToggle');
   const setCursor = document.getElementById('setCursor');
+  const hudArrowToggle = document.getElementById('hudArrowToggle');
+  const setArrow = document.getElementById('setArrow');
   capRange.min = CONFIG.SETTING_INPUT_CAP_MIN;
   capRange.max = CONFIG.SETTING_INPUT_CAP_MAX;
   capRange.step = CONFIG.SETTING_INPUT_CAP_STEP;
@@ -13755,6 +13761,8 @@ function start() {
     showToggle(hudDriftToggle, SETTINGS.drift, 'ドリフト ');
     showToggle(setCursor, SETTINGS.cursor, '');
     showToggle(hudCursorToggle, SETTINGS.cursor, 'カーソル ');
+    showToggle(setArrow, SETTINGS.aimArrow, '');
+    showToggle(hudArrowToggle, SETTINGS.aimArrow, '矢印 ');
     updateCursorRing();
     capRange.value = SETTINGS.inputCap;
     capNumber.value = SETTINGS.inputCap;
@@ -13803,6 +13811,8 @@ function start() {
   onToggle(hudDriftToggle, function () { SETTINGS.drift = !SETTINGS.drift; });
   onToggle(setCursor, function () { SETTINGS.cursor = !SETTINGS.cursor; });
   onToggle(hudCursorToggle, function () { SETTINGS.cursor = !SETTINGS.cursor; });
+  onToggle(setArrow, function () { SETTINGS.aimArrow = !SETTINGS.aimArrow; });
+  onToggle(hudArrowToggle, function () { SETTINGS.aimArrow = !SETTINGS.aimArrow; });
   onToggle(document.getElementById('capMinus'), function () { SETTINGS.inputCap = clamp(SETTINGS.inputCap - CONFIG.SETTING_INPUT_CAP_STEP, CONFIG.SETTING_INPUT_CAP_MIN, CONFIG.SETTING_INPUT_CAP_MAX); });
   onToggle(document.getElementById('capPlus'), function () { SETTINGS.inputCap = clamp(SETTINGS.inputCap + CONFIG.SETTING_INPUT_CAP_STEP, CONFIG.SETTING_INPUT_CAP_MIN, CONFIG.SETTING_INPUT_CAP_MAX); });
   capRange.addEventListener('input', function () {
