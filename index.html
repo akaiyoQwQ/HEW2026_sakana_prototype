@@ -1694,6 +1694,8 @@ const CONFIG = {
   DRIFT_CAMERA_AIM_FOLLOW: 6,   // 1/秒。ためている間に、カメラが目標へ寄る速さ。大きいほどパッと寄る（6 で、ためきる 0.6 秒の間に8割ほど寄る）
   DRIFT_CAMERA_AIM_MAX_RATIO: 0.6, // 0〜1。寄せる量の上限。魚が画面の真ん中からずれる量の、画面に映る範囲の半分（横は幅、縦は高さ）に対する割合
   DRIFT_CAMERA_AIM_PAD_DIST: 360, // px。ゲームパッド・方向キーの時に、倒している向きへ寄せる距離（カーソルがないので決まった距離にする）
+  DRIFT_CAMERA_ZOOM_MULT: 1.5,  // 倍。ドリフトをためている間の引き具合（v161）。押した瞬間の引き具合に掛ける（1.5 で映る範囲が縦横 1.5 倍）
+  DRIFT_CAMERA_ZOOM_RATE: 6,    // 1/秒。ためている間に引く速さ。6 で、ためきる 0.6 秒の間にほぼ引ききる。離した後はいつもの CAMERA_ZOOM_OUT_RATE / IN_RATE で戻る
   CAMERA_FOLLOW: 6,             // 1/秒。カメラが魚に追いつく速さ。大きいほどぴったり追う
   GRID_SPACING: 200,            // px。背景の縦線（上下にスクロールするステージでは横線も）の間隔。速度感を出すため
   GRID_ALPHA: 0.08,             // 0〜1。背景の格子の濃さ。コンセプトアートには格子がないので、速度感が残るぎりぎりまで薄くする
@@ -8332,6 +8334,20 @@ function createGame() {
 
   // 速さから目標の引き具合を決めて、なめらかに近づける。引く時は速く、戻る時はゆっくり
   function updateZoom(realDt) {
+    const fish = state.fish;
+    // ドリフトをためている間は、押した瞬間の引き具合の DRIFT_CAMERA_ZOOM_MULT 倍へ引く（v161）。
+    // ためている間は速度が落ちるので、いつもの決まり（速さで引く）のままだとカメラが寄ってしまい、狙う先が見えにくくなるため
+    if (fish.driftHeld) {
+      if (!state.driftZoomActive) {
+        // 基準は押した瞬間の引き具合。途中の値を基準にすると、引いた分にさらに掛かって引き続けてしまう
+        state.driftZoomBase = state.zoom;
+        state.driftZoomActive = true;
+      }
+      const target = state.driftZoomBase * CONFIG.DRIFT_CAMERA_ZOOM_MULT;
+      state.zoom = state.zoom + (target - state.zoom) * (1 - Math.exp(-CONFIG.DRIFT_CAMERA_ZOOM_RATE * realDt));
+      return;
+    }
+    state.driftZoomActive = false;
     state.zoom = cameraZoomStep(state.zoom, totalSpeed(), realDt);
   }
 
@@ -8518,6 +8534,8 @@ function createGame() {
   state.stageTimes = [];
   state.stageRanks = [];       // クリアしたステージのランク。stageTimes と同じ番号
   state.zoom = 1;              // カメラの引き具合。1 で引いていない。ステージをまたいでも急に変えないよう reset の外で持つ
+  state.driftZoomActive = false; // ドリフトのための引きの途中か（v161）。押した瞬間を見分けて、基準の引き具合を1回だけ覚えるため
+  state.driftZoomBase = 1;       // ドリフトを押した瞬間の引き具合。ためている間は、これの DRIFT_CAMERA_ZOOM_MULT 倍へ引く
   state.quickIntro = false;    // true なら、スタート演出をカウントダウンなしの短いものにする（崩落からのやり直し）
   // マウスで向きを合わせる操作。やり直しをまたいでもカーソルの位置は変わらないので、reset の外で持つ
   state.mouseSteer = {
