@@ -1004,7 +1004,8 @@ const CONFIG = {
   // 薄い青の部分は魚の奥、濃い青の部分は魚の手前に分けて描き、魚に巻きついて見せる
   SPIN_FX_LENGTH: 480,          // px。エフェクトの横の長さ。高さはコマの縦横比のまま（約 139）。v151 で 300 → 480（1.6倍）。魚の絵（PLAYER_SPRITE_LENGTH 240）の2倍で、頭からしっぽまで大きく包む
   SPIN_FX_OFFSET: vec2(0, 0),   // px。魚の中心からのずれ（魚の進む向き基準。X は前がプラス、Y は右手側がプラス）
-  SPIN_FX_FPS: 48,              // コマ/秒。エフェクトを流す速さ（v151。前は回転の長さで全コマを流しきっていた：回転アタック 36・ドリフト 約26）
+  SPIN_FX_INTRO_FPS: 96,        // コマ/秒。ループに入るまでのコマ（1 〜 SPIN_FX_LOOP_START − 1 コマ目）を流す速さ（v152。前は SPIN_FX_FPS と同じ 48）。14 コマを 0.15 秒で出しきる
+  SPIN_FX_FPS: 48,              // コマ/秒。ループ（SPIN_FX_LOOP_START コマ目から最後まで）を回す速さ（v151）
   SPIN_FX_LOOP_START: 15,       // コマ目（1 から数える）。ここから最後のコマまでを、回転が終わるまでくり返す（v151）。それより前のコマは最初に1回だけ流す
   SPIN_FX_COLS: 18,             // 列。シートの横に並ぶコマの数（v149 の絵は 18 コマが横一列）
   SPIN_FX_ROWS: 1,              // 段。シートの縦に並ぶコマの数。左上から右へ、段の終わりで次の段の左へ進む
@@ -3501,19 +3502,24 @@ function spinDurationOf(kind) {
 }
 
 // 回転エフェクトのシートから、回転を始めてからの時間 elapsed（秒）のコマの切り出す範囲を返す（v149）。ゲームと説明の見本で同じ決め方を使う。
-// v151：SPIN_FX_FPS の速さでコマを進め、SPIN_FX_LOOP_START コマ目まで来たら、そこから最後のコマまでをくり返す。
+// v151：SPIN_FX_LOOP_START コマ目まで来たら、そこから最後のコマまでをくり返す。
+// v152：ループに入るまでは SPIN_FX_INTRO_FPS、入ってからは SPIN_FX_FPS の速さでコマを進める（帯を先に伸ばしきって、回っている時間を長く見せる）。
 // コマの幅が割り切れない（2048 ÷ 18）ので、境目は整数に丸めて、となりのコマがにじまないようにする
 function spinFxFrameRect(sheet, elapsed) {
   const frames = CONFIG.SPIN_FX_COLS * CONFIG.SPIN_FX_ROWS;
   // ループの始まり（0 から数えた番号）と、ループするコマの数
   const loopStart = CONFIG.SPIN_FX_LOOP_START - 1;
   const loopCount = frames - loopStart;
-  let frame = Math.floor(elapsed * CONFIG.SPIN_FX_FPS);
-  if (frame < 0) {
-    frame = 0;
-  }
-  if (frame >= loopStart) {
-    frame = loopStart + (frame - loopStart) % loopCount;
+  // ループに入るまでにかかる時間（ループより前のコマ数 ÷ その速さ）
+  const introTime = loopStart / CONFIG.SPIN_FX_INTRO_FPS;
+  let frame = 0;
+  if (elapsed < introTime) {
+    frame = Math.floor(elapsed * CONFIG.SPIN_FX_INTRO_FPS);
+    if (frame < 0) {
+      frame = 0;
+    }
+  } else {
+    frame = loopStart + Math.floor((elapsed - introTime) * CONFIG.SPIN_FX_FPS) % loopCount;
   }
   const col = frame % CONFIG.SPIN_FX_COLS;
   const row = Math.floor(frame / CONFIG.SPIN_FX_COLS);
