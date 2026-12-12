@@ -577,10 +577,11 @@
         <h1 id="titleName">鮮度限界突破</h1>
         <p>勝手に前へ泳ぐ魚を操って、敵の群れを突っ切りながら進もう。全3ステージ。水路を抜けた先の部屋で待つ大物を倒せばクリア。部屋に着くまでは制限時間があり、敵を倒したり岩を壊したりすると時間が延びる。間に合わないと水路が崩れてやり直し。部屋に入ったら時間は止まる。タイムが短いほどいい記録。</p>
         <div class="title-menu" id="titleSets">
-          <button class="title-choice" id="choiceNormal" type="button"><span class="key">1</span>　いつものステージ<span class="set-count" data-set="normal"></span></button>
-          <button class="title-choice" id="choiceGimmick" type="button"><span class="key">2</span>　新ギミックのステージ<span class="set-count" data-set="gimmick"></span></button>
-          <button class="title-choice" id="choiceBoss" type="button"><span class="key">3</span>　ボスだけ<span class="set-count" data-set="boss"></span></button>
-          <button class="title-choice" id="choiceFresh" type="button"><span class="key">4</span>　新ステージ組<span class="set-count" data-set="fresh"></span></button>
+          <!-- v157：新ステージ組を一番上に。「いつものステージ」→「旧ステージ」、「新ギミックのステージ」→「ギミックのステージ」。数字は SET_NAMES の並びと合わせる -->
+          <button class="title-choice" id="choiceFresh" type="button"><span class="key">1</span>　新ステージ組<span class="set-count" data-set="fresh"></span></button>
+          <button class="title-choice" id="choiceNormal" type="button"><span class="key">2</span>　旧ステージ<span class="set-count" data-set="normal"></span></button>
+          <button class="title-choice" id="choiceGimmick" type="button"><span class="key">3</span>　ギミックのステージ<span class="set-count" data-set="gimmick"></span></button>
+          <button class="title-choice" id="choiceBoss" type="button"><span class="key">4</span>　ボスだけ<span class="set-count" data-set="boss"></span></button>
         </div>
         <!-- 組を選んだ後のステージの一覧。中のボタンはスクリプトで作る -->
         <div class="stage-grid" id="titleStages" hidden></div>
@@ -13352,8 +13353,12 @@ function start() {
   }
 
   // ===== ステージセレクト（v104） =====
-  const SET_NAMES = ['normal', 'gimmick', 'boss', 'fresh'];
-  const SET_LABELS = { normal: 'いつもの', gimmick: '新ギミック', boss: 'ボスだけ', fresh: '新ステージ組' };
+  // メニューに並べる組の順番。数字キー（1〜）と、プレイ中のステージセレクトの並びもこの順（v157 で新ステージ組を先頭にした）
+  const SET_NAMES = ['fresh', 'normal', 'gimmick', 'boss'];
+  const SET_LABELS = { normal: '旧ステージ', gimmick: 'ギミック', boss: 'ボスだけ', fresh: '新ステージ組' };
+  // ステージを選ぶボタンで、ステージの名前の後ろに書き足す文字（v157）。始める前の説明の種類（ステージの guide）ごとに決める。
+  // そのステージで何を覚えるかが、選ぶ前に分かるようにするため。プレイ中の左上の表示やタイムの一覧には足さない
+  const STAGE_SELECT_GUIDE_NOTES = { spin: '回転アタック', drift: 'ドリフト' };
   // ボタンを押した時の共通の受け方。押したことをキャンバスやメニューの外側に伝えない（回転やドリフトが出ないように）
   function onPress(button, action) {
     button.addEventListener('pointerdown', function (e) {
@@ -13381,7 +13386,12 @@ function start() {
       if (i === current) {
         b.classList.add('current');
       }
-      b.innerHTML = '<span class="key">' + (i + 1) + '</span>　' + list[i].label;
+      let name = list[i].label;
+      const note = STAGE_SELECT_GUIDE_NOTES[list[i].guide];
+      if (note !== undefined) {
+        name = name + '（' + note + '）';
+      }
+      b.innerHTML = '<span class="key">' + (i + 1) + '</span>　' + name;
       onPress(b, function () { onPick(i); });
       grid.appendChild(b);
     }
