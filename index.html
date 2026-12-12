@@ -1009,6 +1009,7 @@ const CONFIG = {
   SPIN_FX_LOOP_START: 15,       // コマ目（1 から数える）。ここから最後のコマまでを、回転が終わるまでくり返す（v151）。それより前のコマは最初に1回だけ流す
   SPIN_FX_COLS: 18,             // 列。シートの横に並ぶコマの数（v149 の絵は 18 コマが横一列）
   SPIN_FX_ROWS: 1,              // 段。シートの縦に並ぶコマの数。左上から右へ、段の終わりで次の段の左へ進む
+  SPIN_FX_ALPHA_CUT: 128,       // 0〜255。絵の半透明のドットを分ける境目（v156）。これ以上の濃さは不透明に、未満は消す。128 ＝ 濃さ 50%。0 にすると分けずに、半透明のまま描く
   SPIN_FX_ALPHA: 1.0,           // エフェクトの濃さ
   // v149：ドリフト解放の回転も、同じ絵を色を変えずに使う（前は --drift-spin の色に染めていた）
   // v151：コマは SPIN_FX_FPS の速さで流し、SPIN_FX_LOOP_START コマ目から最後までを回転が終わるまでくり返す（回転アタックもドリフト解放も同じ速さ）
@@ -8864,6 +8865,30 @@ function createRenderer(game, canvas) {
     return c;
   }
 
+  // 絵の半透明のドットを、濃さ cut（0〜255）を境に、あり（不透明）・なし（透明）のどちらかに寄せた絵を作る（v156）。
+  // ふちがぼけた絵を、くっきりしたドット絵として描くために使う。cut が 0 以下なら何もせず、元の絵をそのまま返す
+  function alphaCutSprite(img, cut) {
+    if (cut <= 0) {
+      return img;
+    }
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const t = c.getContext('2d');
+    t.drawImage(img, 0, 0);
+    const data = t.getImageData(0, 0, c.width, c.height);
+    const d = data.data;
+    for (let i = 3; i < d.length; i += 4) {
+      if (d[i] >= cut) {
+        d[i] = 255;
+      } else {
+        d[i] = 0;
+      }
+    }
+    t.putImageData(data, 0, 0);
+    return c;
+  }
+
   function loadSprite(src, onLoad) {
     const img = new Image();
     img.onload = function () {
@@ -8931,11 +8956,12 @@ function createRenderer(game, canvas) {
   loadSprite(ASSET_DATA.hitSpin, function (img) {
     sprites.hitSpin = img;
   });
+  // v156：絵のふちの半透明のドットを、あり・なしに分けてから使う（くっきりしたドット絵に見せる）
   loadSprite(ASSET_DATA.spinFxBack, function (img) {
-    sprites.spinFxBack = img;
+    sprites.spinFxBack = alphaCutSprite(img, CONFIG.SPIN_FX_ALPHA_CUT);
   });
   loadSprite(ASSET_DATA.spinFxFront, function (img) {
-    sprites.spinFxFront = img;
+    sprites.spinFxFront = alphaCutSprite(img, CONFIG.SPIN_FX_ALPHA_CUT);
   });
 
   // 回転エフェクトの絵。回転の進み具合から今のコマを決め、魚の位置・進む向きに合わせて描く。
