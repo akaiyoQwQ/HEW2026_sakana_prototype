@@ -2694,6 +2694,10 @@ const SKETCH_B8 = {
   start: [30, 407],
   startDeg: 0,
   scale: 0.469,
+  // v158：岩4と④の山の間の登りを、通路の向きのまま 1000px のばす。at は岩4の少し先の通路の真ん中、dirDeg は通路の向き（右上）
+  stretch: { at: [1175, 315], dirDeg: -53.13, length: 1000 },
+  // v158：④の部屋（魚3体）の下の出っぱりを、出口へ下がる斜めの線で切り落として部屋を広げる。from は入口側の下の壁の上（出っぱりの先から約 210px 下）
+  carve: { from: [1207.5, 300], slopeDeg: 18 },
   top: [[0.0, 378.0], [176.5, 379.4], [190.0, 377.0], [208.7, 370.7], [226.6, 358.5], [242.0, 340.0], [290.4, 266.1], [301.0, 246.5], [308.1, 228.6], [328.9, 247.1], [359.4, 270.4], [449.4, 335.9], [477.6, 354.1], [487.1, 356.3], [491.0, 355.0], [498.3, 345.2], [540.6, 314.0], [552.5, 303.2], [554.4, 299.5], [559.2, 298.2], [565.8, 292.8], [601.8, 257.3], [612.0, 244.4], [616.4, 242.9], [665.0, 181.4], [745.4, 88.4], [748.0, 82.0], [747.6, 86.7], [755.7, 87.2], [866.1, 312.5], [883.5, 350.9], [897.5, 366.6], [904.4, 371.2], [906.1, 375.4], [914.8, 384.1], [937.2, 401.9], [993.0, 452.0], [1001.0, 455.2], [1010.0, 456.0], [1014.0, 454.7], [1028.9, 440.5], [1042.4, 429.6], [1067.4, 402.1], [1108.9, 351.1], [1197.5, 233.0], [1246.5, 176.5], [1276.0, 154.0], [1287, 165], [1300, 180], [1318, 217], [1333, 245], [1343, 275], [1350, 295], [1365.0, 315.8], [1374.4, 323.2], [1376.7, 327.1], [1425.5, 357.5], [1463.3, 387.5], [1470.7, 389.4], [1478.5, 394.4], [1487.0, 397.0], [1500.0, 400.0], [1530.0, 402.0], [1550.0, 410.0], [1570.0, 425.0], [1600.0, 452.0], [1640.0, 480.0], [1700.0, 530.0], [1720.0, 543.0], [1732.0, 545.0], [1740.0, 515.0], [1760.0, 462.0], [1820.0, 330.0], [1840.0, 290.0], [1891, 159], [1920.0, 115.0], [1930.0, 88.0], [1937.0, 82.0], [2215.0, 82.0], [2270.0, 118.0], [2325, 118]],
   bottom: [[0.0, 431.0], [180.6, 430.9], [184.7, 428.6], [223.5, 420.4], [235.9, 414.1], [245.9, 406.5], [269.6, 378.2], [302.3, 325.9], [315.2, 299.3], [321.1, 283.3], [326.3, 280.7], [339.3, 291.8], [351.0, 305.9], [395.6, 350.5], [490.0, 431.0], [535.3, 473.2], [540.4, 466.2], [608.1, 330.9], [609.8, 327.3], [609.4, 322.6], [621.6, 305.9], [636.9, 272.2], [643.7, 261.2], [644.2, 256.5], [668.4, 229.5], [675.2, 225.1], [689.9, 221.3], [698.4, 227.7], [836.7, 357.9], [859.0, 382.7], [869.3, 390.1], [1018.5, 532.3], [1068.5, 568.4], [1104.3, 589.5], [1115.7, 590.8], [1124.9, 593.2], [1132.4, 581.6], [1147.5, 547.9], [1160.1, 509.2], [1169.9, 461.6], [1175.7, 445.7], [1174.8, 441.4], [1183.2, 400.7], [1184.1, 379.8], [1195.2, 335.8], [1204.2, 307.8], [1222.0, 265.5], [1226.0, 260.7], [1405.4, 392.0], [1424.2, 410.2], [1441.5, 420.1], [1448.2, 441.0], [1455.9, 468.8], [1456.6, 481.1], [1460.2, 498.1], [1470.0, 517.1], [1484.4, 536.9], [1493.6, 546.3], [1535.4, 580.7], [1555.5, 594.7], [1580.5, 609.2], [1584.8, 610.1], [1590.9, 616.0], [1608.8, 626.6], [1684.5, 667.5], [1733.6, 685.9], [1765.0, 701.0], [1910.0, 702.0], [1918.0, 698.0], [1925.0, 650.0], [1935.0, 600.0], [1950.0, 550.0], [1975.0, 480.0], [2005.0, 420.0], [2010.0, 400.0], [2020.0, 221.0], [2215.0, 218.0], [2265.0, 182.0], [2325, 182]],
   urchinsWall: [],
@@ -2762,12 +2766,94 @@ function wallStage(def, opts) {
     }
     return q;
   };
+  // stretch（v158）：at を通り、向き dirDeg に直角な線を境目にして、境目より先の物を全部 dirDeg の向きへ length（ゲームの px）だけずらす。斜めの通路を、向きを変えずに長くするため（insert は真横にしか伸ばせない）
+  let stretchDir = [0, 0];
+  let stretchLen = 0;
+  if (def.stretch) {
+    stretchDir = [Math.cos(def.stretch.dirDeg * SKETCH_DEG), Math.sin(def.stretch.dirDeg * SKETCH_DEG)];
+    // length は画面で見た長さ（px）で書くので、絵の座標の長さに直す
+    stretchLen = def.stretch.length / kPos;
+  }
+  // 境目からどれだけ先にあるか（絵の座標）。負なら境目の手前
+  const stretchSide = function (q) {
+    return (q[0] - def.stretch.at[0]) * stretchDir[0] + (q[1] - def.stretch.at[1]) * stretchDir[1];
+  };
+  const stretchPoint = function (q) {
+    if (def.stretch && stretchSide(q) >= 0) {
+      return [q[0] + stretchDir[0] * stretchLen, q[1] + stretchDir[1] * stretchLen];
+    }
+    return q;
+  };
+  // 壁の線は、境目を最初に越えた所で切って、そこから dirDeg の向きにまっすぐ継ぎ足す。越えた後の点は全部ずらす（線が途中で境目の手前に戻っても、つながりを保つため）
+  const stretchLine = function (line) {
+    if (!def.stretch) {
+      return line;
+    }
+    const out = [];
+    let opened = false;
+    for (let i = 0; i < line.length; i++) {
+      const q = line[i];
+      if (!opened) {
+        if (i === 0 || stretchSide(q) < 0) {
+          out.push(q);
+          continue;
+        }
+        const prev = line[i - 1];
+        const t = stretchSide(prev) / (stretchSide(prev) - stretchSide(q));
+        const m = [prev[0] + (q[0] - prev[0]) * t, prev[1] + (q[1] - prev[1]) * t];
+        out.push(m);
+        out.push([m[0] + stretchDir[0] * stretchLen, m[1] + stretchDir[1] * stretchLen]);
+        opened = true;
+      }
+      out.push([q[0] + stretchDir[0] * stretchLen, q[1] + stretchDir[1] * stretchLen]);
+    }
+    return out;
+  };
+  // carve（v158）：下の壁の出っぱりを、from から右下がり slopeDeg の線で切り落とす（部屋を広げるため）。from は下の壁の線の上に置く。stretch より前（絵の座標のまま）にかける
+  const carveLine = function (line) {
+    if (!def.carve) {
+      return line;
+    }
+    const from = def.carve.from;
+    // 切る線の法線（下向き）。これとの内積が負の点は、線より上に出ている
+    const normal = [-Math.sin(def.carve.slopeDeg * SKETCH_DEG), Math.cos(def.carve.slopeDeg * SKETCH_DEG)];
+    const above = function (q) {
+      return (q[0] - from[0]) * normal[0] + (q[1] - from[1]) * normal[1];
+    };
+    const out = [];
+    // 0：出っぱりの手前、1：出っぱりの中（点を捨てる）、2：出っぱりの後
+    let phase = 0;
+    for (let i = 0; i < line.length; i++) {
+      const q = line[i];
+      if (phase === 0) {
+        // from より手前でたまたま線を越える所は無視する（切るのは from から先の山だけ）
+        if (i > 0 && q[0] >= from[0] && above(q) < 0) {
+          out.push(from);
+          phase = 1;
+        } else {
+          out.push(q);
+        }
+      } else if (phase === 1) {
+        if (above(q) >= 0) {
+          const prev = line[i - 1];
+          const t = above(prev) / (above(prev) - above(q));
+          out.push([prev[0] + (q[0] - prev[0]) * t, prev[1] + (q[1] - prev[1]) * t]);
+          out.push(q);
+          phase = 2;
+        }
+      } else {
+        out.push(q);
+      }
+    }
+    return out;
+  };
   const movePoint = function (q) {
-    let x = q[0];
+    const moved = stretchPoint(q);
+    let x = moved[0];
     if (def.insert && x >= def.insert.atX) {
       x += def.insert.length;
     }
-    return editPoint([x, q[1]]);
+    return editPoint([x, moved[1]]);
   };
   // straight（v111）：区間の点の高さをそろえて、天井と床を真横の線にする
   const flatten = function (line, y) {
@@ -2827,8 +2913,8 @@ function wallStage(def, opts) {
     }
     return out;
   };
-  topSrc = cutLine(insertLine(topSrc));
-  bottomSrc = cutLine(insertLine(bottomSrc));
+  topSrc = cutLine(insertLine(stretchLine(topSrc)));
+  bottomSrc = cutLine(insertLine(stretchLine(carveLine(bottomSrc))));
   const top = resampleLine(topSrc.map(P), step);
   const bottom = resampleLine(bottomSrc.map(P), step);
 
@@ -3340,7 +3426,7 @@ const STAGES_NORMAL = [
 const SKETCH_B1_BOT_TIME = 31.2; // 秒。何も倒さないボットがゴールの壁を突き破るまでのタイム（v116 で②を消して測り直し。v113 は 33.9）。制限時間は 31.2 × 2.5 = 78 秒
 const SKETCH_B2_BOT_TIME = 27.3; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v119 で海流の幅を変えて測り直し。v118 は 28.63）。制限時間は 27.3 × 2.5 ≒ 68.3 秒
 const SKETCH_B4_BOT_TIME = 24.3; // 秒。何も倒さないボットが、回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v145 でゴールを右へ 29 ずらして測り直し。v143 は 24.1）。制限時間は 24.3 × 2.5 = 60.75 秒
-const SKETCH_B8_BOT_TIME = 17.8; // 秒。何も倒さないボットが、ドリフトを使わずに回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v149 でステージを 0.7 倍に縮めて測り直し。v148 は 28.9）。制限時間は 17.8 × 2.5 = 44.5 秒
+const SKETCH_B8_BOT_TIME = 19.0; // v158 で通路を 1000px のばして測り直した（前は 17.8）。秒。何も倒さないボットが、ドリフトを使わずに回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v149 でステージを 0.7 倍に縮めて測り直し。v148 は 28.9）。制限時間は 17.8 × 2.5 = 44.5 秒
 const BOSS3_STAGE_LENGTH = 400000; // px。ステージ3の通路の長さ。制限時間のうちには泳ぎきれない長さ（終わりなく続く道に見せる）
 const STAGES_FRESH = [
   wallStage(SKETCH_B1, { label: 'STAGE 1', timeLimit: SKETCH_B1_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: false, drift: false } }),
