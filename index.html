@@ -363,6 +363,9 @@
   .cursor-ring[hidden] { display: none; }
   .cursor-ring .fill { position: absolute; inset: 0; border-radius: 50%; background: var(--drift-spin); opacity: 0; }
   .cursor-ring.held { border-color: var(--drift-spin); }
+  /* 十字の線（v163）。場所と大きさはスクリプトから CURSOR_CROSS_* で決める。色は輪と同じ */
+  .cursor-ring .bar { position: absolute; background: var(--flash); }
+  .cursor-ring.held .bar { background: var(--drift-spin); }
   /* 輪を出している間は、ゲーム画面の上ではふつうの矢印を隠す */
   canvas.hide-cursor { cursor: none; }
   .title-start {
@@ -764,10 +767,17 @@ const CONFIG = {
   GAME_TITLE: '鮮度限界突破',  // ゲームの名前。メニューの見出しとタブの名前に使う
   SETTING_TIME_LIMIT_DEFAULT: true, // 制限時間の最初の値。OFF なら時間切れで崩れない（ゲージは減り続けてランクも出る）
   SETTING_CURSOR_DEFAULT: true, // マウスの位置に輪を出すかの最初の値
-  CURSOR_RADIUS: 18,            // px（画面の座標）。マウスの位置の輪の半径
-  CURSOR_LINE_WIDTH: 3,         // px。輪の線の太さ
-  CURSOR_OUTLINE: 2,            // px。輪の外側と内側の濃いふちの太さ
+  CURSOR_RADIUS: 20,            // px（画面の座標）。マウスの位置の輪の半径
+  CURSOR_LINE_WIDTH: 4,         // px。輪の線の太さ
+  CURSOR_OUTLINE: 3,            // px。輪の外側と内側の濃いふちの太さ
   CURSOR_HELD_FILL_ALPHA: 0.35, // 左ボタンを押している間に、輪の中を塗る濃さ（0〜1）
+  CURSOR_CROSS_LENGTH: 20,      // px。輪に付ける十字の線1本の長さ（v163）。輪をまたいで外へ出る。明るい背景で輪だけだと見失うので、形で見つけやすくする
+  CURSOR_CROSS_GAP: 10,         // px。十字の真ん中のすき間（中心から線の始まりまで）。狙っている点が線で隠れないようにあける
+  AIM_ARROW_DIST: 90,           // px（画面の座標）。カジキの中心から、カーソルの方向を指す矢印（三角形）の底辺までの距離（v163）
+  AIM_ARROW_SIZE: vec2(26, 22), // px。矢印の長さ（底辺からとがった先まで）と、底辺の幅
+  AIM_ARROW_ALPHA: 0.6,         // 0〜1。ふだん（白）の濃さ
+  AIM_ARROW_ACCEL_ALPHA: 0.85,  // 0〜1。向きが合って加速している間（黄色）の濃さ。半透明のままだと海の青と混ざって黄緑にくすむので、白より濃くする
+  AIM_ARROW_OUTLINE: 2,         // px。矢印の濃いふちの太さ
   SETTING_INPUT_CAP_ON_DEFAULT: true, // 入力の上限を最初から ON にするか。ON なら入力ぶんが SETTING_INPUT_CAP_DEFAULT で止まる（v91 までと同じ手触り）
   SETTING_INPUT_CAP_DEFAULT: 700,   // px/秒。入力の上限の最初の値（上限を ON にした時に使う）
   SETTING_INPUT_CAP_MIN: 100,       // px/秒。上限の値の下限
@@ -3942,6 +3952,7 @@ function createGame() {
       flash: 0,                // ヒットフラッシュの残り時間
       roll: 0,                 // きりもみの見た目の回転角（進行方向を軸にした角度）
       accelFx: false,          // 入力加速の水流線を出すか。加速の判定をしている updateFish で決める
+      aimAccel: false,         // このフレームに、向きが合って入力ぶんを足したか。カーソルの方向の矢印の色に使う（v163）
     };
     state.trail = [];          // 風切り用。回転中に通った位置の記録。{ pos, angle, roll, t: 実時間 }
     state.particles = [];      // 泡・水流線・輪・火花をまとめて入れる。種類は type で分ける
@@ -7397,6 +7408,8 @@ function createGame() {
     fish.accelFx = false;
     // 向きを合わせた入力をしているか。加速と減衰の両方がこれを見る
     let aligned = false;
+    // 矢印の色（v163）も同じ判定を見る。このフレームに実際に入力ぶんを足したかを覚える
+    fish.aimAccel = false;
 
     if (hasInput) {
       // 回し方は説明の図と同じ steerTurn（v117）
@@ -7418,6 +7431,7 @@ function createGame() {
           cap = SETTINGS.inputCap;
         }
         steerAccel(fish, dt, cap);
+        fish.aimAccel = true;
         // 段階が上がった瞬間だけ合図を出す。水流線が出ている時だけ（出ていないのに合図だけ出ると変なので）
         if (inputStage() > stageBefore && fish.accelFx && CONFIG.STAGE_UP_FX_ENABLED) {
           spawnStageUpBurst();
@@ -8837,6 +8851,7 @@ function createRenderer(game, canvas) {
     speedline: token('--speedline'),
     transitionBar: token('--transition-bar'),
     flash: token('--flash'),
+    cursorOutline: token('--cursor-outline'), // 矢印（v163）のふち。カーソルの輪のふちと同じ色
     driftCharge: token('--drift-charge'),
     driftSpin: token('--drift-spin'),
     wall: token('--wall'),
@@ -9673,6 +9688,52 @@ function createRenderer(game, canvas) {
 
   // ドリフトのクールタイムのゲージ。魚の真上に、12時から時計回りに溜まる円。一周したら消える。
   // ワールドの座標で描くが、カメラが引いても画面の上で同じ大きさに見えるよう、大きさにズームを掛ける
+  // カジキの周りに、カーソルの方向を指す矢印（半透明の二等辺三角形）を描く（v163）。
+  // カーソルを見失っても、カジキを見れば向けている方向が分かるようにする。向きが合って加速している間は黄色にして、加速できていることも伝える
+  function drawAimArrow(state) {
+    const fish = state.fish;
+    // 出すのはカーソルの輪と同じ時：設定が ON、マウスで遊んでいる、カーソルの位置が分かっている。スタート演出とクリア後は操作できないので出さない
+    if (!SETTINGS.cursor || state.inputMode === 'pad' || !state.mouseSteer.known) {
+      return;
+    }
+    if (state.title || state.intro || state.cleared) {
+      return;
+    }
+    const target = state.mouseSteer.target;
+    const dx = target.x - fish.pos.x;
+    const dy = target.y - fish.pos.y;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) {
+      return;
+    }
+    const zoom = state.zoom;
+    // 画面で見た大きさを一定に保つため、引いた分（zoom）を掛ける（ゲージと同じ決まり）
+    const ux = dx / len;
+    const uy = dy / len;
+    const base = vec2(fish.pos.x + ux * CONFIG.AIM_ARROW_DIST * zoom, fish.pos.y + uy * CONFIG.AIM_ARROW_DIST * zoom);
+    const tipLen = CONFIG.AIM_ARROW_SIZE.x * zoom;
+    const half = CONFIG.AIM_ARROW_SIZE.y / 2 * zoom;
+    let color = colors.flash;
+    let alpha = CONFIG.AIM_ARROW_ALPHA;
+    if (fish.aimAccel) {
+      color = colors.driftSpin;
+      alpha = CONFIG.AIM_ARROW_ACCEL_ALPHA;
+    }
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(base.x + ux * tipLen, base.y + uy * tipLen);
+    ctx.lineTo(base.x - uy * half, base.y + ux * half);
+    ctx.lineTo(base.x + uy * half, base.y - ux * half);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = CONFIG.AIM_ARROW_OUTLINE * zoom;
+    ctx.strokeStyle = colors.cursorOutline;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   function drawDriftGauge(state) {
     const fish = state.fish;
     const zoom = state.zoom;
@@ -11716,6 +11777,7 @@ function createRenderer(game, canvas) {
 
     // ----- UI に近いもの（なめらか） -----
     beginWorld(mainCtx, scale);
+    drawAimArrow(state);
     drawDriftGauge(state);
     beginScreen(mainCtx);
     drawSpeedBurst(state, w, h);
@@ -13603,6 +13665,28 @@ function start() {
   cursorRing.style.height = ringSize + 'px';
   cursorRing.style.borderWidth = CONFIG.CURSOR_LINE_WIDTH + 'px';
   cursorRing.style.boxShadow = '0 0 0 ' + CONFIG.CURSOR_OUTLINE + 'px var(--cursor-outline), inset 0 0 0 ' + CONFIG.CURSOR_OUTLINE + 'px var(--cursor-outline)';
+  // 十字の線を4本足す（v163）。輪の中心から CURSOR_CROSS_GAP 離れた所から、外へ CURSOR_CROSS_LENGTH のびる。
+  // 子の位置は輪の線の内側が原点なので、中心は（半径 − 線の太さ）
+  const crossCenter = CONFIG.CURSOR_RADIUS - CONFIG.CURSOR_LINE_WIDTH;
+  const crossDirs = [vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1)];
+  for (const dir of crossDirs) {
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    // 線の真ん中の位置（中心から）
+    const mid = CONFIG.CURSOR_CROSS_GAP + CONFIG.CURSOR_CROSS_LENGTH / 2;
+    let barW = CONFIG.CURSOR_CROSS_LENGTH;
+    let barH = CONFIG.CURSOR_LINE_WIDTH;
+    if (dir.x === 0) {
+      barW = CONFIG.CURSOR_LINE_WIDTH;
+      barH = CONFIG.CURSOR_CROSS_LENGTH;
+    }
+    bar.style.width = barW + 'px';
+    bar.style.height = barH + 'px';
+    bar.style.left = (crossCenter + dir.x * mid - barW / 2) + 'px';
+    bar.style.top = (crossCenter + dir.y * mid - barH / 2) + 'px';
+    bar.style.boxShadow = '0 0 0 ' + CONFIG.CURSOR_OUTLINE + 'px var(--cursor-outline)';
+    cursorRing.appendChild(bar);
+  }
   // 輪の場所と、出すかどうか。マウスの位置（mouseScreen）は下の pointermove で更新する
   const cursorState = { x: 0, y: 0, known: false, held: false };
   function updateCursorRing() {
