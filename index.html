@@ -557,6 +557,11 @@
   /* 「次のステージへ進んだ」表示（試作19）。枠の幅いっぱい。高さと上の位置はスクリプトから ROUTE_* で決める */
   .route { position: fixed; left: var(--frame-left); width: var(--frame-width); pointer-events: none; z-index: 6; }
   .route[hidden] { display: none; }
+  /* 必殺技（試作22）の光・輪・「限界突破！」の文字・光の尾。枠にぴったり重ねて、スクリプトが毎フレーム描く */
+  .special-fx { position: fixed; left: var(--frame-left); top: var(--frame-top); width: var(--frame-width); height: var(--frame-height); pointer-events: none; z-index: 4; }
+  .special-fx[hidden] { display: none; }
+  /* 必殺技のゲージの下の一言（「限界突破中」など）。位置と大きさはスクリプトから SPECIAL_LABEL_* で決める */
+  .score-gauge .special-label { position: absolute; left: 0; right: 0; text-align: center; font-weight: bold; color: var(--flash); white-space: nowrap; text-shadow: 0 0 2px var(--result-outline), 0 0 2px var(--result-outline), 0 1px 2px var(--result-outline); }
   /* 枠（16:9）の外に余る所を隠す黒い帯（試作17）。看板・まとめの場面・つなぎの波も、枠の外へはみ出して見えないように、全部の上に重ねる */
   .band { position: fixed; background: var(--band); pointer-events: none; z-index: 60; }
   .band.left { left: 0; top: 0; bottom: 0; width: var(--frame-left); }
@@ -579,6 +584,8 @@
   .score-gauge .letter.on { color: var(--goal); }
   /* 取った S を並べる所（試作5）。ゲージの下。場所と大きさはスクリプトから SCORE_STACK_* で決める */
   .score-gauge .stack[hidden] { display: none; }
+  /* 必殺技のゲージ（試作22）では、ランクの区切りの線と文字を出さない */
+  .score-gauge.no-marks .mark, .score-gauge.no-marks .letter { display: none; }
   .score-gauge .stack { position: absolute; left: 0; white-space: nowrap; font-weight: bold; color: var(--goal); line-height: 1; }
   /* コンボの数字。ゲージの右。場所と大きさはスクリプトから SCORE_COMBO_* で決める */
   .score-gauge .combo { position: absolute; left: 100%; top: 0; white-space: nowrap; font-weight: bold; color: var(--goal); line-height: 1; }
@@ -674,12 +681,14 @@
 </div>
 
 <canvas class="route" id="routeFx" hidden></canvas>
+<canvas class="special-fx" id="specialFx" hidden></canvas>
 <div class="band left"></div><div class="band right"></div><div class="band top"></div><div class="band bottom"></div>
 <div class="score-gauge" id="scoreGauge" hidden>
   <canvas class="timer" id="scoreTimer" hidden></canvas>
   <div class="bar" id="scoreBar"><div class="fill" id="scoreFill"></div></div>
   <div class="stack" id="scoreStack"></div>
   <canvas class="timer" id="bonusFx" hidden></canvas>
+  <div class="special-label" id="specialLabel"></div>
   <div class="combo" id="scoreCombo" hidden><span class="num" id="scoreComboNum"></span><span class="unit">COMBO</span></div>
 </div>
 
@@ -1188,6 +1197,49 @@ const CONFIG = {
   RESULT_GAUGE_SHOW: false,     // 看板に、S の溜まり具合のゲージを出すか。試作17 から、ステージごとには S を見せないので出さない
   SCORE_STACK_SHOW: false,      // 遊んでいる間、スコアのゲージの下に取った S を積んで見せるか。試作17 から出さない
   HUD_DEBUG: false,             // 左上の表示（STAGE・のこり・TIME・SPEED の内訳）を出すか。確かめる時だけ true にする
+  // ===== 必殺技「限界突破ダッシュ」（試作22）。画面の上のゲージを必殺技のゲージにする =====
+  // 点が入るたびにゲージが溜まり、満タンの間に左クリックと右クリック（パッドは B と RB）を同時に押すと使える。
+  // 使うと SPECIAL_TIME の間、一気に加速して無敵になり、触れた魚・岩・ウニを全部貫く。満タンのまま SPECIAL_EXPIRE_TIME たつと切れて、0 から溜め直し
+  SPECIAL_FROM_STAGE_INDEX: 2,  // ステージの番号（0 が最初）。この番号のステージから使える。2 は STAGE 3（ボス）。それより前はゲージを出さない
+  SPECIAL_TIME: 2.0,            // 秒。ダッシュの長さ
+  SPECIAL_SPEED: 2600,          // px/秒。ダッシュ中の速さの最低。遅い時に使っても、これは出る
+  SPECIAL_SPEED_ADD: 1200,      // px/秒。使った瞬間の速さに上乗せする量（試作23）。ダッシュ中の速さは「使った瞬間の速さ ＋ これ」と SPECIAL_SPEED の、速いほう。
+                                // 決まった速さだけだと、もう速い時（ボス戦の後半など）に使っても速くならないため
+  SPECIAL_END_BLEND: 0.4,       // 秒。ダッシュが終わってから、元の速さへ戻るまで
+  SPECIAL_END_BLINK_TIME: 0.6,  // 秒。ダッシュが終わった後、金色が点滅してから消えるまで（この間はまだ貫ける）
+  SPECIAL_EXPIRE_TIME: 8.0,     // 秒。満タンになってから、使わないと切れるまで。この間、ゲージがだんだん減っていく
+  SPECIAL_GAUGE_POINTS_CHASE: 8000,  // 点。サメを追うボスのステージで、満タンに要る点。ほかのステージは「S 1つぶんの点」と同じ。
+                                // ボスは S 1つぶんが小さい（魚が次々出てくるため）ので、そのままだと1〜2体ごとに使えてしまう
+  SPECIAL_CHORD_TIME: 0.12,     // 秒。同時押しとみなす、2つのボタンを押した時刻のずれ
+  SPECIAL_HITSTOP: 0.08,        // 秒。出した瞬間に、一瞬止まる長さ
+  SPECIAL_FLASH: vec2(0.4, 0.35), // 出した瞬間に、画面を金色に光らせる。x が濃さ、y が消えるまでの秒
+  SPECIAL_RING: vec2(360, 0.4), // 出した瞬間に、カジキから広がる輪。x が広がりきった半径（px。画面の高さ 720 の時）、y が広がる秒
+  SPECIAL_RING_COUNT: 3,        // 個。輪の数
+  SPECIAL_RING_GAP: 0.08,       // 秒。輪を1つずつ遅らせて出す間隔
+  SPECIAL_RING_WIDTH: 12,       // px。輪の線の太さ（広がるにつれて細くなる）
+  SPECIAL_CALL_TEXT: '限界突破！', // 出した瞬間に、画面に大きく出す文字
+  SPECIAL_CALL_SIZE: 150,       // px。その文字の大きさ（画面の高さ 720 の時）
+  SPECIAL_CALL_POS_Y: 210,      // px。画面の上から、その文字の下の線まで
+  SPECIAL_CALL_TILT_DEG: 4,     // 度。その文字の傾き（右上がり）
+  SPECIAL_CALL_TIME: 0.8,       // 秒。その文字を出している長さ
+  SPECIAL_CALL_POP: 1.8,        // 倍。その文字が出る瞬間の大きさ
+  SPECIAL_CALL_POP_TIME: 0.2,   // 秒。大きく出た文字が落ち着くまで
+  SPECIAL_CALL_FADE: 0.2,       // 秒。終わりに薄くなって消える長さ
+  SPECIAL_ZOOM_SPEED: 600,      // px/秒。ダッシュの間のカメラの引き具合を決める速さ。ダッシュ中は本当の速さではなく、この速さの時の引き具合にして、カジキを大きめに映す
+  SPECIAL_TAIL: vec2(420, 46),  // px。ダッシュの間、カジキの後ろに引く光の尾。x が長さ、y が根元の太さ（カメラが引いていない時）
+  SPECIAL_TAIL_BACK: 30,        // px。光の尾の根元を、カジキの真ん中からこれだけ後ろに置く
+  SPECIAL_TAIL_ALPHA: 0.9,      // 光の尾の濃さ
+  SPECIAL_KILL_FX_SCALE: 1.5,   // 倍。出した瞬間と、ダッシュ中に貫いた時に足す、しぶきの大きさ
+  SPECIAL_KILL_SHAKE: vec2(7, 0.14), // ダッシュ中に貫いた時の揺れ。x が幅（px）、y が長さ（秒）
+  SPECIAL_READY_BLINK: 0.4,     // 秒。満タンの間、ゲージが光る1回の長さ
+  SPECIAL_LABEL_TEXTS: { ready: '左＋右クリックで限界突破', active: '限界突破中' }, // ゲージの下の一言。ready は満タンの間、active は使っている間
+  SPECIAL_LABEL_SIZE: 13,       // px。その一言の大きさ。ゲージの棒の中に重ねて出すので、棒の高さに収まる大きさ
+  SPECIAL_LABEL_POS_Y: 0,       // px。ゲージの上の端から、その一言の上の端まで。0 で棒の中（下に出すと、ボス戦のサメの残り回数の丸に重なるため）
+  SPECIAL_READY_SE_HZ: [784, 1047], // Hz。満タンになった時の音。続けて鳴らす（ソ → 高いド）
+  SPECIAL_USE_SE_HZ: [523, 784, 1047], // Hz。使った瞬間の音。続けて鳴らす（ド → ソ → 高いド）
+  SPECIAL_SE_TIME: 0.14,        // 秒。その音の、1つの長さ
+  SPECIAL_SE_GAP: 0.07,         // 秒。1つ目の音から次の音までの間
+  SCORE_RANK_MARKS_SHOW: false, // 上のゲージに、C・B・A・S の区切りの線と文字を出すか。試作22 から必殺技のゲージなので出さない
   // ===== 層の道と現在地（試作19）。ステージの丸を線でつないで、今どこまで進んだかを見せる =====
   // 看板では、クリアしたステージの丸にチェックが付く。次のステージの始まりには、カジキの印が次の丸へ進むのを見せてから 3・2・1 を数える
   ROUTE_POS_Y: 50,              // px。看板の上のふちから、道の線まで。次のステージの始まりの「進む表示」を出す高さ
@@ -4703,6 +4755,8 @@ function createGame() {
     state.comboPopAt = -Infinity; // コンボが最後に増えた実時間。数字を大きくして戻す演出に使う
     state.scoreLog = [];       // このステージで点が入った物を、取った順に（試作9）。{ what: 'fish' | 'rock' | 'boss', points }
     state.timeBonus = 0;       // クリアした時に入ったタイムボーナスの点（試作17）
+    state.special = newSpecial(); // 必殺技（試作22）。ステージごとに空から始める
+    state.chord = newChord();  // 左右同時押しを見るための、ボタンを押した時刻（試作22）
     state.chaseMissed = 0;     // サメを追うステージで、倒さないまま後ろへ通り過ぎた魚の数（試作13）。撃破の分母に使う
     state.bubbleDist = 0;      // 前の泡を出してから泳いだ距離
     state.accelFxTimer = 0;    // 次の水流線を出すまでの残り時間
@@ -5043,6 +5097,7 @@ function createGame() {
   // 敵・岩・ボスに当てた所は全部ここを通す。コンボも、ここを通るたびに数える
   // what は、何で点が入ったか（'fish' 魚 / 'rock' 岩 / 'boss' ボスに当てた）。リザルトの看板に並べる絵を決める（試作9）。渡さなければ魚
   function addScore(pos, damage, kind, what) {
+    specialKillFx(pos);
     // 前に当ててから SPIN_BONUS_HOLD_TIME 以内ならコンボが増える。あいたら 1 から数え直す
     if (state.gameTime - state.comboAt <= CONFIG.SPIN_BONUS_HOLD_TIME) {
       state.combo++;
@@ -5127,6 +5182,7 @@ function createGame() {
   // 1個がカジキに届いた。点を入れ、その束の最初の1個なら加速も入れる
   function absorbShard(shard, withFlash) {
     state.score += shard.points;
+    chargeSpecial(shard.points);
     if (!shard.group.applied) {
       shard.group.applied = true;
       for (const bonus of shard.group.bonuses) {
@@ -5303,12 +5359,31 @@ function createGame() {
   // 貫通モードの状態を進める（v136）。入る・点滅する・終わる・入り直すの切り替えと、金色の残像を残す所まで
   function updatePierce(dt) {
     const fish = state.fish;
-    if (!SETTINGS.pierce) {
-      fish.pierce = 'off';
-      return;
+    if (state.special.active > 0) {
+      // 必殺技（試作22）の間は、設定や速さに関係なく、貫ける状態にする
+      if (fish.pierce === 'off') {
+        state.stats.pierceEnters++;
+      }
+      fish.pierce = 'on';
+      fish.pierceVisible = true;
+      state.special.pierced = true;
+    } else if (state.special.pierced) {
+      // 必殺技が終わった。短く点滅してから消える（ふだんの点滅 PIERCE_BLINK_TIME より短い SPECIAL_END_BLINK_TIME）
+      state.special.pierced = false;
+      fish.pierce = 'blink';
+      fish.pierceTimer = CONFIG.SPECIAL_END_BLINK_TIME;
+      fish.piercePhase = 0;
+    } else if (!SETTINGS.pierce) {
+      // 速くなると自然に入る貫ける状態は、設定で切ってある。必殺技の後の点滅だけは、最後まで進める
+      if (fish.pierce !== 'blink') {
+        fish.pierce = 'off';
+        return;
+      }
     }
     const speed = totalSpeed();
-    if (speed > CONFIG.PIERCE_SPEED_ON) {
+    if (state.special.active > 0 || fish.pierce === 'blink' && !SETTINGS.pierce) {
+      // 必殺技の間と、その後の点滅の間は、速さで状態を変えない
+    } else if (speed > CONFIG.PIERCE_SPEED_ON) {
       if (fish.pierce === 'off') {
         state.stats.pierceEnters++;
       }
@@ -5617,12 +5692,27 @@ function createGame() {
     if (fish.inCurrent) {
       current = CONFIG.CURRENT_BOOST;
     }
-    return CONFIG.BASE_SPEED + fish.inputSpeed + fish.spinBonus + fish.killBonus + fish.driftBoost + current;
+    let speed = CONFIG.BASE_SPEED + fish.inputSpeed + fish.spinBonus + fish.killBonus + fish.driftBoost + current;
+    // 必殺技（試作22）。使っている間は、使った瞬間に決めたダッシュの速さ（special.speed）まで上げる（ふだんの速さのほうが速ければそのまま）。
+    // 終わった後は、SPECIAL_END_BLEND かけて元の速さへ戻す
+    const special = state.special;
+    if (speed < special.speed) {
+      if (special.active > 0) {
+        speed = special.speed;
+      } else if (special.blend > 0) {
+        speed = speed + (special.speed - speed) * (special.blend / CONFIG.SPECIAL_END_BLEND);
+      }
+    }
+    return speed;
   }
 
   function totalSpeed() {
     // ドリフトのブレーキは掛け算。積んだ速度そのものは減らさないので、離せば元の速さに戻る
     // 罠の減速も掛け算。減速の罠（カブトガニ・岩・ビン）と、袋が貼り付いている間
+    // 必殺技の間（試作22）は、ドリフトのブレーキも罠の減速も効かない（無敵で駆け抜ける技なので）
+    if (state.special.active > 0) {
+      return rawSpeed();
+    }
     let trap = 1;
     if (state.fish.slowTimer > 0) {
       trap = trap * CONFIG.TRAP_SLOW_RATE;
@@ -5842,10 +5932,10 @@ function createGame() {
       return;
     }
     if (button === CONFIG.MOUSE_DRIFT_BUTTON) {
-      pressDriftInput('mouse');
+      chordPress('drift', 'mouse');
     }
     if (button === CONFIG.SPIN_MOUSE_BUTTON) {
-      startSpin('normal', false);
+      chordPress('spin', 'mouse');
     }
   }
 
@@ -5864,10 +5954,10 @@ function createGame() {
       return;
     }
     if (action === 'drift') {
-      pressDriftInput('pad');
+      chordPress('drift', 'pad');
     }
     if (action === 'spin') {
-      startSpin('normal', false);
+      chordPress('spin', 'pad');
     }
   }
 
@@ -5875,6 +5965,181 @@ function createGame() {
   function padUp(action) {
     if (action === 'drift') {
       releaseDriftInput('pad');
+    }
+  }
+
+  // ---------- 必殺技「限界突破ダッシュ」（試作22） ----------
+  // charge は溜まった点、readyLeft は満タンになってから切れるまでの残り秒（0 より大きい間は「使える」）、active はダッシュの残り秒、
+  // blend はダッシュが終わってから元の速さへ戻るまでの残り秒、speed は今回のダッシュの速さ（使った瞬間に決める）、pierced はダッシュで貫ける状態に入れているか（終わった時に点滅へ移すための印）、
+  // usedAt は使った実時間、readyAt は満タンになった実時間（画面の演出に使う）
+  function newSpecial() {
+    return { charge: 0, readyLeft: 0, active: 0, blend: 0, speed: 0, pierced: false, usedAt: -Infinity, readyAt: -Infinity };
+  }
+
+  // 同時押しを見るための、ボタンを押した実時間。drift はドリフトのボタン、spin は回転のボタン（まだ押していない時は -1）
+  function newChord() {
+    return { drift: -1, spin: -1 };
+  }
+
+  // 必殺技が使えるステージか。チュートリアルの間と、SPECIAL_FROM_STAGE_INDEX より前のステージでは使えない
+  function specialUnlocked() {
+    if (state.tutorial.active) {
+      return false;
+    }
+    return state.stageIndex >= CONFIG.SPECIAL_FROM_STAGE_INDEX;
+  }
+
+  // 満タンに要る点。ふつうは「S 1つぶんの点」。サメを追うボスのステージだけ、別の値
+  function specialNeed() {
+    if (currentStage().chase) {
+      return CONFIG.SPECIAL_GAUGE_POINTS_CHASE;
+    }
+    return scoreUnit();
+  }
+
+  // 今、必殺技が使えるか（満タンで、まだ切れていなくて、使っている途中でもない）
+  function specialReady() {
+    return specialUnlocked() && state.special.readyLeft > 0 && state.special.active <= 0;
+  }
+
+  // 点が入った時にゲージを溜める。使っている間と、満タンで待っている間は溜めない
+  function chargeSpecial(points) {
+    const special = state.special;
+    if (!specialUnlocked() || state.cleared || special.active > 0 || special.readyLeft > 0) {
+      return;
+    }
+    special.charge += points;
+    const need = specialNeed();
+    if (special.charge >= need) {
+      special.charge = need;
+      special.readyLeft = CONFIG.SPECIAL_EXPIRE_TIME;
+      special.readyAt = state.realTime;
+      pushSound({ kind: 'specialReady', index: 0 });
+    }
+  }
+
+  // 必殺技を使う。使えた時は true
+  function useSpecial() {
+    if (!specialReady() || !isPlaying() || state.dead) {
+      return false;
+    }
+    const special = state.special;
+    const fish = state.fish;
+    // ダッシュの速さ（試作23）。使った瞬間の速さに SPECIAL_SPEED_ADD を上乗せする。遅い時でも SPECIAL_SPEED は出す
+    special.speed = rawSpeed() + CONFIG.SPECIAL_SPEED_ADD;
+    if (special.speed < CONFIG.SPECIAL_SPEED) {
+      special.speed = CONFIG.SPECIAL_SPEED;
+    }
+    special.readyLeft = 0;
+    special.charge = 0;
+    special.active = CONFIG.SPECIAL_TIME;
+    special.blend = 0;
+    special.usedAt = state.realTime;
+    // 同じ同時押しで2回出ないように、押した時刻を消す
+    state.chord.drift = -1;
+    state.chord.spin = -1;
+    // ドリフトをためている途中なら、やめる（ブレーキを残さないため）。同時押しの左クリックでドリフトが始まらないよう、押した印も消す
+    fish.driftHeld = false;
+    fish.driftCharge = 0;
+    fish.driftBrake = 1;
+    state.driftInputs.mouse = false;
+    state.driftInputs.pad = false;
+    // 出した瞬間：一瞬止めて、しぶきを散らし、画面全体に加速線を流す（光・輪・文字は画面側が描く）
+    if (state.hitstop < CONFIG.SPECIAL_HITSTOP) {
+      state.hitstop = CONFIG.SPECIAL_HITSTOP;
+    }
+    spawnBurstFx(fish.pos, CONFIG.SPECIAL_KILL_FX_SCALE);
+    state.speedBurst = CONFIG.SPEED_BURST_TIME;
+    state.speedBurstAngle = fish.moveAngle;
+    pushSound({ kind: 'specialUse', index: 0 });
+    state.stats.specialUses = (state.stats.specialUses || 0) + 1;
+    return true;
+  }
+
+  // 必殺技の時間を進める。実時間で進める
+  function updateSpecial(realDt) {
+    const special = state.special;
+    if (special.active > 0) {
+      special.active -= realDt;
+      // クリアした時と、時間切れになった時は、そこで終わり
+      if (special.active <= 0 || state.cleared || state.dead) {
+        special.active = 0;
+        special.blend = CONFIG.SPECIAL_END_BLEND;
+      }
+      return;
+    }
+    if (special.blend > 0) {
+      special.blend = Math.max(0, special.blend - realDt);
+    }
+    // 満タンのまま使わないと、SPECIAL_EXPIRE_TIME で切れて、0 から溜め直し。遊んでいる間だけ減らす
+    if (special.readyLeft > 0 && isPlaying()) {
+      special.readyLeft -= realDt;
+      if (special.readyLeft <= 0) {
+        special.readyLeft = 0;
+        special.charge = 0;
+      }
+    }
+  }
+
+  // ダッシュ中に倒した・壊した時は、しぶきを足して、少し強く揺らす
+  function specialKillFx(pos) {
+    if (state.special.active <= 0) {
+      return;
+    }
+    spawnBurstFx(pos, CONFIG.SPECIAL_KILL_FX_SCALE);
+    if (state.shake < CONFIG.SPECIAL_KILL_SHAKE.y) {
+      state.shake = CONFIG.SPECIAL_KILL_SHAKE.y;
+      state.shakeDuration = CONFIG.SPECIAL_KILL_SHAKE.y;
+      state.shakeAmp = CONFIG.SPECIAL_KILL_SHAKE.x;
+    }
+  }
+
+  // 画面に出すための、必殺技の今の様子。ratio はゲージの溜まり具合（0〜1）：
+  // 溜めている間は溜まった割合、満タンの間は切れるまでの残りの割合、使っている間はダッシュの残りの割合
+  function specialInfo() {
+    const special = state.special;
+    let ratio = 0;
+    let ready = false;
+    let active = false;
+    if (special.active > 0) {
+      active = true;
+      ratio = special.active / CONFIG.SPECIAL_TIME;
+    } else if (special.readyLeft > 0) {
+      ready = true;
+      ratio = special.readyLeft / CONFIG.SPECIAL_EXPIRE_TIME;
+    } else {
+      ratio = clamp(special.charge / specialNeed(), 0, 1);
+    }
+    return { unlocked: specialUnlocked(), ratio: ratio, ready: ready, active: active,
+      sinceUse: state.realTime - special.usedAt, sinceReady: state.realTime - special.readyAt };
+  }
+
+  // ---------- 左右同時押し（試作22） ----------
+  // 回転かドリフトのボタンが押された。action は 'drift' か 'spin'、source は 'mouse' か 'pad'。
+  // 回転・ドリフトは、今までどおり押した瞬間に出す（待たせると、ゲージが満タンの間だけ操作が遅れてしまうため）。
+  // 必殺技が使える時は、もう片方が SPECIAL_CHORD_TIME 以内に押されていれば必殺技を出す。
+  // 先に出たドリフトは useSpecial が打ち消す。先に出た回転は、そのまま回りながらダッシュする
+  function chordPress(action, source) {
+    if (action === 'drift') {
+      pressDriftInput(source);
+    } else {
+      startSpin('normal', false);
+    }
+    if (!specialReady()) {
+      return;
+    }
+    const chord = state.chord;
+    const now = state.realTime;
+    if (action === 'drift') {
+      chord.drift = now;
+      if (chord.spin >= 0 && now - chord.spin <= CONFIG.SPECIAL_CHORD_TIME) {
+        useSpecial();
+      }
+      return;
+    }
+    chord.spin = now;
+    if (chord.drift >= 0 && now - chord.drift <= CONFIG.SPECIAL_CHORD_TIME) {
+      useSpecial();
     }
   }
 
@@ -10017,7 +10282,12 @@ function createGame() {
       return;
     }
     state.driftZoomActive = false;
-    state.zoom = cameraZoomStep(state.zoom, totalSpeed(), realDt);
+    // 必殺技の間と、その直後（試作22）は、カメラの引きを抑えて、カジキを大きめに映す
+    let zoomSpeed = totalSpeed();
+    if ((state.special.active > 0 || state.special.blend > 0) && zoomSpeed > CONFIG.SPECIAL_ZOOM_SPEED) {
+      zoomSpeed = CONFIG.SPECIAL_ZOOM_SPEED;
+    }
+    state.zoom = cameraZoomStep(state.zoom, zoomSpeed, realDt);
   }
 
   // ---------- スタート演出 ----------
@@ -10271,6 +10541,7 @@ function createGame() {
     }
     updateSceneWash(realDt);
     updateRouteAdvance(realDt);
+    updateSpecial(realDt);
     updateSummary(realDt);
     updateResult(realDt);
     updateStageClear();
@@ -10311,6 +10582,8 @@ function createGame() {
   state.summary = null;        // 出しているまとめの場面（試作12）。null なら出していない。reset() では消さない
   state.sceneWash = null;      // まとめの場面へ入る時の波（試作12）。null なら出していない
   state.routeAdvance = null;   // 「次のステージへ進んだ」表示（試作19）。null なら出していない。reset() では消さない
+  state.special = newSpecial(); // 必殺技（試作22）。reset() のたびに作り直す
+  state.chord = newChord();    // 左右同時押しを見るための、ボタンを押した時刻（試作22）
   state.resultShift = 0;       // リザルトの看板が出ている間、カメラを下へ寄せる具合（0〜1。試作11）。reset() では消さない（次のステージで元へ戻る動きを続けるため）
   state.totalS = 0;            // 集めた S（試作10）。ステージをクリアするたびに、そのステージで取った S を足す。reset() では消さない
   state.sounds = [];           // 画面側に鳴らしてほしい音の並び（試作6）。{ kind, index }
@@ -10333,6 +10606,8 @@ function createGame() {
     allClearShown: allClearShown,
     summaryInfo: summaryInfo,
     routeInfo: routeInfo,
+    specialInfo: specialInfo,
+    useSpecial: useSpecial,
     summaryAdvance: summaryAdvance,
     takeSounds: takeSounds,
     swimSpeedNow: swimSpeedNow,
@@ -15423,6 +15698,94 @@ function start() {
     drawResultRing(resultView.endRing, afterAll, 0, CONFIG.RESULT_S_SIZE / 2, CONFIG.RESULT_RING_BIG_SIZE);
   }
 
+  // ---------- 必殺技の見た目（試作22） ----------
+  // 出した瞬間：画面が金色に光り、カジキから輪が広がり、「限界突破！」の文字が出る。ダッシュの間：カジキの後ろに光の尾を引く。
+  // 金色のふち・残像・金色の加速線は、貫ける状態の絵（ゲームの画面の側）がそのまま出す
+  const specialFx = document.getElementById('specialFx');
+  const specialFxCtx = specialFx.getContext('2d');
+  function drawSpecialFx(s) {
+    const info = game.specialInfo();
+    const age = info.sinceUse;
+    // 出した瞬間の演出が、全部終わるまでの長さ
+    const startTime = Math.max(CONFIG.SPECIAL_CALL_TIME, CONFIG.SPECIAL_FLASH.y, CONFIG.SPECIAL_RING.y + CONFIG.SPECIAL_RING_GAP * CONFIG.SPECIAL_RING_COUNT);
+    const starting = age >= 0 && age < startTime;
+    if (!info.active && !starting) {
+      specialFx.hidden = true;
+      return;
+    }
+    specialFx.hidden = false;
+    const fr = renderer.frameRect();
+    fitCanvas(specialFx, specialFxCtx, fr.width, fr.height);
+    loadBoardColors();
+    const c = specialFxCtx;
+    // 大きさは、画面の高さ 720（SCENE_VIEW_SIZE）の時の値で持っているので、今の枠の高さに合わせる
+    const unit = fr.height / CONFIG.SCENE_VIEW_SIZE.y;
+    // カジキが、画面のどこに映っているか
+    const fishX = fr.width / 2 + (s.fish.pos.x - s.camera.x) / s.zoom * unit;
+    const fishY = fr.height / 2 + (s.fish.pos.y - s.camera.y) / s.zoom * unit;
+    // 光の尾。カジキの少し後ろから、進む向きと逆へ、細くなりながら薄くなる
+    if (info.active) {
+      const dirX = Math.cos(s.fish.moveAngle);
+      const dirY = Math.sin(s.fish.moveAngle);
+      const length = CONFIG.SPECIAL_TAIL.x * unit / s.zoom;
+      const half = CONFIG.SPECIAL_TAIL.y * unit / s.zoom / 2;
+      const rootX = fishX - dirX * CONFIG.SPECIAL_TAIL_BACK * unit / s.zoom;
+      const rootY = fishY - dirY * CONFIG.SPECIAL_TAIL_BACK * unit / s.zoom;
+      const tipX = rootX - dirX * length;
+      const tipY = rootY - dirY * length;
+      const grad = c.createLinearGradient(tipX, tipY, rootX, rootY);
+      grad.addColorStop(0, 'transparent');
+      grad.addColorStop(1, boardColors.fish);
+      c.globalAlpha = CONFIG.SPECIAL_TAIL_ALPHA;
+      c.fillStyle = grad;
+      c.beginPath();
+      c.moveTo(tipX, tipY);
+      // 根元の2点は、進む向きと直角に half ずつ
+      c.lineTo(rootX - dirY * half, rootY + dirX * half);
+      c.lineTo(rootX + dirY * half, rootY - dirX * half);
+      c.closePath();
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    if (!starting) {
+      return;
+    }
+    // 画面を金色に光らせる。だんだん薄くなる
+    const flash = CONFIG.SPECIAL_FLASH;
+    if (age < flash.y) {
+      c.globalAlpha = flash.x * (1 - age / flash.y);
+      c.fillStyle = boardColors.fish;
+      c.fillRect(0, 0, fr.width, fr.height);
+      c.globalAlpha = 1;
+    }
+    // カジキから広がる輪。1つずつ遅らせて出す。最初に素早く広がって、広がるにつれて薄く細くなる
+    const ring = CONFIG.SPECIAL_RING;
+    c.strokeStyle = boardColors.number;
+    for (let i = 0; i < CONFIG.SPECIAL_RING_COUNT; i++) {
+      const p = (age - CONFIG.SPECIAL_RING_GAP * i) / ring.y;
+      if (p <= 0 || p >= 1) {
+        continue;
+      }
+      c.globalAlpha = 1 - p;
+      c.lineWidth = CONFIG.SPECIAL_RING_WIDTH * unit * (1 - p);
+      c.beginPath();
+      c.arc(fishX, fishY, ring.x * unit * (1 - (1 - p) * (1 - p)), 0, TAU);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+    // 「限界突破！」の文字。大きく出て落ち着き、終わりに薄くなって消える
+    if (age < CONFIG.SPECIAL_CALL_TIME) {
+      const pop = statPop(age, CONFIG.SPECIAL_CALL_POP, CONFIG.SPECIAL_CALL_POP_TIME);
+      c.save();
+      c.globalAlpha = clamp((CONFIG.SPECIAL_CALL_TIME - age) / CONFIG.SPECIAL_CALL_FADE, 0, 1);
+      c.translate(fr.width / 2, CONFIG.SPECIAL_CALL_POS_Y * unit);
+      c.rotate(-CONFIG.SPECIAL_CALL_TILT_DEG * DEG);
+      c.scale(pop, pop);
+      drawSceneText(c, CONFIG.SPECIAL_CALL_TEXT, 0, 0, CONFIG.SPECIAL_CALL_SIZE * unit, boardColors.fish, 'center', boardColors.outline);
+      c.restore();
+    }
+  }
+
   // ---------- 残り時間の時計（試作17） ----------
   // ストップウォッチの形。輪が12時の所から時計回りに欠けていき、真ん中に残りの秒を出す。
   // 残りが TIMER_WARN_TIME を切ると、輪が赤くなって点滅する。制限時間のないステージでは出さない
@@ -15517,9 +15880,10 @@ function start() {
     const c = bonusFxCtx;
     // 時計の真ん中と、ゲージの伸びている先（このキャンバスの中の位置）
     const fromX = scoreTimerBox / 2;
-    const midY = bonusFxSize.y / 2;
-    const lapsNow = boardShown.score / res.unit;
-    const toX = -bonusFxLeft + CONFIG.SCORE_GAUGE_SIZE.x * (lapsNow - Math.floor(lapsNow));
+    const midY = scoreTimerBox / 2;
+    // 行き先は、看板の点の数字（試作22。上のゲージは必殺技のゲージになったので、点の行き先ではなくなった）
+    const toX = -bonusFxLeft + CONFIG.SCORE_GAUGE_SIZE.x / 2 + CONFIG.RESULT_SCORE_BIG_POS.x;
+    const toY = midY + CONFIG.RESULT_BOARD_POS_Y + CONFIG.RESULT_SCORE_BIG_POS.y - CONFIG.SCORE_GAUGE_POS_Y - CONFIG.SCORE_GAUGE_SIZE.y / 2;
     const count = Math.floor(CONFIG.RESULT_BONUS_COUNT_TIME * CONFIG.RESULT_BONUS_SHARD_RATE);
     const size = CONFIG.RESULT_BONUS_SHARD_SIZE;
     const shape = CONFIG.RESULT_BONUS_SHARD_SHAPE;
@@ -15538,7 +15902,7 @@ function start() {
         side = -1;
       }
       const x = fromX + (toX - fromX) * e;
-      const y = midY + side * Math.sin(Math.PI * q) * CONFIG.RESULT_BONUS_SHARD_ARC;
+      const y = midY + (toY - midY) * e + side * Math.sin(Math.PI * q) * CONFIG.RESULT_BONUS_SHARD_ARC;
       c.save();
       c.translate(x, y);
       c.rotate(res.t * CONFIG.RESULT_BONUS_SHARD_SPIN + k);
@@ -16298,6 +16662,14 @@ function start() {
         }
       } else if (sound.kind === 'resultTotal') {
         playTone(CONFIG.RESULT_TOTAL_SE_HZ, CONFIG.RESULT_TOTAL_SE_TIME);
+      } else if (sound.kind === 'specialReady') {
+        for (let i = 0; i < CONFIG.SPECIAL_READY_SE_HZ.length; i++) {
+          playToneLater(CONFIG.SPECIAL_READY_SE_HZ[i], CONFIG.SPECIAL_SE_TIME, CONFIG.SPECIAL_SE_GAP * i);
+        }
+      } else if (sound.kind === 'specialUse') {
+        for (let i = 0; i < CONFIG.SPECIAL_USE_SE_HZ.length; i++) {
+          playToneLater(CONFIG.SPECIAL_USE_SE_HZ[i], CONFIG.SPECIAL_SE_TIME, CONFIG.SPECIAL_SE_GAP * i);
+        }
       } else if (sound.kind === 'resultEnd') {
         const semitone = resultToneSemitone(sound.index) + CONFIG.RESULT_SE_END_SEMITONE;
         playTone(CONFIG.RESULT_SE_BASE_HZ * Math.pow(2, semitone / SEMITONES_PER_OCTAVE), CONFIG.RESULT_SE_END_TIME);
@@ -16324,7 +16696,8 @@ function start() {
   const bonusFx = document.getElementById('bonusFx');
   const bonusFxCtx = bonusFx.getContext('2d');
   const bonusFxLeft = CONFIG.TIMER_POS.x - scoreTimerBox / 2;
-  const bonusFxSize = vec2(CONFIG.SCORE_GAUGE_SIZE.x - bonusFxLeft, scoreTimerBox);
+  // 高さは、時計から看板の点の数字まで届くぶん（試作22）
+  const bonusFxSize = vec2(CONFIG.SCORE_GAUGE_SIZE.x - bonusFxLeft, scoreTimerBox / 2 + CONFIG.RESULT_BOARD_POS_Y + CONFIG.RESULT_SCORE_BIG_POS.y - CONFIG.SCORE_GAUGE_POS_Y + CONFIG.RESULT_BONUS_SHARD_ARC * 2);
   bonusFx.style.left = bonusFxLeft + 'px';
   bonusFx.style.top = scoreTimer.style.top;
   bonusFx.style.width = bonusFxSize.x + 'px';
@@ -16371,6 +16744,13 @@ function start() {
       upper = r.min;
     }
   }
+  // 試作22 から、このゲージは必殺技のゲージ。C・B・A・S の区切りの線と文字は出さない（SCORE_RANK_MARKS_SHOW）
+  scoreGauge.classList.toggle('no-marks', !CONFIG.SCORE_RANK_MARKS_SHOW);
+  const specialLabel = document.getElementById('specialLabel');
+  specialLabel.style.top = CONFIG.SPECIAL_LABEL_POS_Y + 'px';
+  specialLabel.style.fontSize = CONFIG.SPECIAL_LABEL_SIZE + 'px';
+  // 棒の高さの中で、上下の真ん中に来るようにする
+  specialLabel.style.lineHeight = CONFIG.SCORE_GAUGE_SIZE.y + 'px';
   const resultDetail = document.getElementById('resultDetail');
   const resultSub = document.getElementById('resultSub');
   const countdown = document.getElementById('countdown');
@@ -18113,13 +18493,40 @@ function start() {
     }
     drawScoreTimer(s);
     drawRouteAdvance(s);
+    drawSpecialFx(s);
     const score = game.scoreInfo();
     scoreFill.style.width = (score.ratio * 100) + '%';
-    // 看板の間は、看板に出している点に合わせる（貫くたびに伸び、タイムボーナスの光が届くたびに伸びる）。満タンで空へ戻るのは、遊んでいる時と同じ
-    if (resNow !== null && resNow.bonus > 0) {
-      const lapsNow = boardShown.score / resNow.unit;
-      scoreFill.style.width = ((lapsNow - Math.floor(lapsNow)) * 100) + '%';
+    // 必殺技のゲージ（試作22）。棒は、必殺技が使えるステージで、看板が出ていない間だけ出す（時計とコンボは、そのまま出す）
+    const special = game.specialInfo();
+    let barShown = special.unlocked;
+    if (resNow !== null) {
+      barShown = false;
     }
+    if (barShown) {
+      scoreBar.style.visibility = 'visible';
+    } else {
+      scoreBar.style.visibility = 'hidden';
+    }
+    scoreFill.style.width = (special.ratio * 100) + '%';
+    // 満タンの間は、SPECIAL_READY_BLINK ごとに、明るい色と元の色を行き来させる
+    let fillColor = '';
+    if (special.ready) {
+      const blink = special.sinceReady / CONFIG.SPECIAL_READY_BLINK;
+      if (blink - Math.floor(blink) < 0.5) {
+        fillColor = 'var(--flash)';
+      }
+    }
+    scoreFill.style.background = fillColor;
+    // ゲージの下の一言
+    let labelText = '';
+    if (barShown && special.ready) {
+      labelText = CONFIG.SPECIAL_LABEL_TEXTS.ready;
+    }
+    if (barShown && special.active) {
+      labelText = CONFIG.SPECIAL_LABEL_TEXTS.active;
+    }
+    specialLabel.textContent = labelText;
+
     // 最初の S を取るまでは、今いる区間（C・B・A）の文字を光らせる。取った後は S の文字を光らせ、B と A の線と文字は消す
     const lapped = score.sCount >= 1;
     for (const el of scoreFirstLapOnly) {
