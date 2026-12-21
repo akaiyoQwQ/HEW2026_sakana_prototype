@@ -1202,10 +1202,9 @@ const CONFIG = {
   // 使うと SPECIAL_TIME の間、一気に加速して無敵になり、触れた魚・岩・ウニを全部貫く。満タンのまま SPECIAL_EXPIRE_TIME たつと切れて、0 から溜め直し
   SPECIAL_FROM_STAGE_INDEX: 2,  // ステージの番号（0 が最初）。この番号のステージから使える。2 は STAGE 3（ボス）。それより前はゲージを出さない
   SPECIAL_TIME: 5.0,            // 秒。ダッシュの長さ
-  SPECIAL_SPEED: 2600,          // px/秒。ダッシュ中の速さの最低。遅い時に使っても、これは出る
-  SPECIAL_SPEED_ADD: 1200,      // px/秒。使った瞬間の速さに上乗せする量（試作23）。ダッシュ中の速さは「使った瞬間の速さ ＋ これ」と SPECIAL_SPEED の、速いほう。
+  SPECIAL_SPEED_ADD: 800,       // px/秒。必殺技の間だけ、ふだんの速さに足す量（v171）。倒した加速や回転の加速はふだんどおり乗る。切れると、この分だけが消える
                                 // 決まった速さだけだと、もう速い時（ボス戦の後半など）に使っても速くならないため
-  SPECIAL_END_BLEND: 0.4,       // 秒。ダッシュが終わってから、元の速さへ戻るまで
+  SPECIAL_END_BLEND: 0.4,       // 秒。ダッシュが終わってから、足した速さ（SPECIAL_SPEED_ADD）が 0 まで減るのにかかる時間
   SPECIAL_END_BLINK_TIME: 0.6,  // 秒。ダッシュが終わった後、金色が点滅してから消えるまで（この間はまだ貫ける）
   SPECIAL_EXPIRE_TIME: 8.0,     // 秒。満タンになってから、使わないと切れるまで。この間、ゲージがだんだん減っていく
   SPECIAL_GAUGE_POINTS_CHASE: 24000, // 点。サメを追うボスのステージで、満タンに要る点（v170 で 8000 → 24000。すぐ溜まりすぎたため）
@@ -5700,15 +5699,13 @@ function createGame() {
       current = CONFIG.CURRENT_BOOST;
     }
     let speed = CONFIG.BASE_SPEED + fish.inputSpeed + fish.spinBonus + fish.killBonus + fish.driftBoost + current;
-    // 必殺技（試作22）。使っている間は、使った瞬間に決めたダッシュの速さ（special.speed）まで上げる（ふだんの速さのほうが速ければそのまま）。
-    // 終わった後は、SPECIAL_END_BLEND かけて元の速さへ戻す
+    // 必殺技（v171）。使っている間は、ふだんの速さに SPECIAL_SPEED_ADD を足す（ダッシュ中に倒した加速も、そのまま乗る）。
+    // 終わった後は、足した分だけを SPECIAL_END_BLEND かけて 0 まで減らす（急に減らすと、がくっと止まって見えるため）
     const special = state.special;
-    if (speed < special.speed) {
-      if (special.active > 0) {
-        speed = special.speed;
-      } else if (special.blend > 0) {
-        speed = speed + (special.speed - speed) * (special.blend / CONFIG.SPECIAL_END_BLEND);
-      }
+    if (special.active > 0) {
+      speed = speed + CONFIG.SPECIAL_SPEED_ADD;
+    } else if (special.blend > 0) {
+      speed = speed + CONFIG.SPECIAL_SPEED_ADD * (special.blend / CONFIG.SPECIAL_END_BLEND);
     }
     return speed;
   }
@@ -5980,7 +5977,7 @@ function createGame() {
   // blend はダッシュが終わってから元の速さへ戻るまでの残り秒、speed は今回のダッシュの速さ（使った瞬間に決める）、pierced はダッシュで貫ける状態に入れているか（終わった時に点滅へ移すための印）、
   // usedAt は使った実時間、readyAt は満タンになった実時間（画面の演出に使う）
   function newSpecial() {
-    return { charge: 0, readyLeft: 0, active: 0, blend: 0, speed: 0, pierced: false, usedAt: -Infinity, readyAt: -Infinity };
+    return { charge: 0, readyLeft: 0, active: 0, blend: 0, pierced: false, usedAt: -Infinity, readyAt: -Infinity };
   }
 
   // 同時押しを見るための、ボタンを押した実時間。drift はドリフトのボタン、spin は回転のボタン（まだ押していない時は -1）
@@ -6032,11 +6029,6 @@ function createGame() {
     }
     const special = state.special;
     const fish = state.fish;
-    // ダッシュの速さ（試作23）。使った瞬間の速さに SPECIAL_SPEED_ADD を上乗せする。遅い時でも SPECIAL_SPEED は出す
-    special.speed = rawSpeed() + CONFIG.SPECIAL_SPEED_ADD;
-    if (special.speed < CONFIG.SPECIAL_SPEED) {
-      special.speed = CONFIG.SPECIAL_SPEED;
-    }
     special.readyLeft = 0;
     special.charge = 0;
     special.active = CONFIG.SPECIAL_TIME;
