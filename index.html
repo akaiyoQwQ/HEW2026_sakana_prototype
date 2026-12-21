@@ -1020,6 +1020,7 @@ const CONFIG = {
   PAD_BUTTON_CANCEL: 1,         // 戻る（説明の画面から選び直しへ）。B。回転と同じボタンだが、場面が違うので別に持つ
   PAD_BUTTON_SPIN: 1,           // 回転アタック。B。押した瞬間に出す（右クリックと同じ）
   PAD_BUTTON_DRIFT: 5,          // ドリフト。RB。押している間（左クリック・スペースと同じ）
+  PAD_BUTTON_SPECIAL: 4,        // 必殺技の同時押しの相手。LB（v172）。これと RB（ドリフト）を同時に押すと必殺技。単独では何もしない
   PAD_BUTTON_BACK: 8,           // やり直し（R キーと同じ）
   PAD_BUTTON_START: 9,          // ステージセレクトを開く・閉じる（Esc と同じ）
   PAD_BUTTON_UP: 12,            // 十字キー。スティックの代わりに使える（斜めは2つ押し）
@@ -1238,7 +1239,19 @@ const CONFIG = {
   SPECIAL_DASH_WARN_TIME: 1.0,  // 秒。ダッシュが終わる何秒前から知らせるか（ダッシュ中は、ふだん黄色を重ねていない）
   SPECIAL_WARN_GLOW: 0.24,      // 知らせの黄色の、いちばん濃い時の濃さ
   SPECIAL_WARN_GLOW_TIME: 0.33, // 秒。知らせの黄色が、濃くなって薄くなる1回の長さ
-  SPECIAL_LABEL_TEXTS: { ready: '左＋右クリックで限界突破', active: '限界突破中' }, // ゲージの下の一言。ready は満タンの間、active は使っている間
+  SPECIAL_LABEL_TEXTS: { ready: '左＋右クリックで限界突破', readyPad: 'L＋R 同時押しで限界突破', active: '限界突破中' }, // ゲージの下の一言。ready は満タンの間（マウス）、readyPad は満タンの間（パッド）、active は使っている間
+  // 満タンで使える間、画面の中央あたりに大きく出す案内（v172）。使うか切れるまで、点滅させずに出したままにする
+  SPECIAL_PROMPT_TEXTS: { mouse: '左＋右クリックで 限界突破！', pad: 'L＋R 同時押しで 限界突破！' }, // マウスで遊んでいる時と、パッドで遊んでいる時の文字
+  SPECIAL_PROMPT_POS: vec2(640, 212), // px。文字の中心の横の位置と、文字の下の線の縦の位置（画面 1280×720 の時）
+  SPECIAL_PROMPT_SIZE: 34,      // px。文字の大きさ（画面の高さ 720 の時）
+  SPECIAL_PROMPT_POP: vec2(1.4, 0.2), // 出る瞬間の大きさ（倍）と、元の大きさへ縮むまでの秒
+  // 限界突破中、画面全体に薄く流し続ける黄色い加速線（v172）。長さ・流れる速さ・真ん中を空ける幅は、倒した時の線（SPEED_BURST_*）と同じ
+  SPECIAL_LINES_ALPHA: 0.25,    // 線の濃さ
+  SPECIAL_LINES_COUNT: 40,      // 本。線の数
+  SPECIAL_LINES_WIDTH: 3,       // px。線の太さ
+  SPECIAL_LINES_FADE: 0.3,      // 秒。出始めに濃くなる・終わりぎわに薄くなるのにかける時間
+  SPECIAL_LINES_FOLLOW: true,   // true でカジキの向きに合わせて流す。false で、いつも真横（右から左）へ流す
+  SPECIAL_LINES_SEED: 7,        // 線の並びを決める種に足す数。倒した時の線と同じ並びにならないようにずらす
   SPECIAL_LABEL_SIZE: 13,       // px。その一言の大きさ。ゲージの棒の中に重ねて出すので、棒の高さに収まる大きさ
   SPECIAL_LABEL_POS_Y: 0,       // px。ゲージの上の端から、その一言の上の端まで。0 で棒の中（下に出すと、ボス戦のサメの残り回数の丸に重なるため）
   SPECIAL_READY_SE_HZ: [784, 1047], // Hz。満タンになった時の音。続けて鳴らす（ソ → 高いド）
@@ -5949,7 +5962,7 @@ function createGame() {
     }
   }
 
-  // ゲームパッドのボタンを押した瞬間（v116）。action は 'spin'（B）か 'drift'（RB）。受け付ける時はマウスのボタンと同じ
+  // ゲームパッドのボタンを押した瞬間（v116）。action は 'spin'（B）か 'drift'（RB）か 'special'（LB。v172）。受け付ける時はマウスのボタンと同じ
   function padDown(action) {
     if (state.title || state.paused) {
       return;
@@ -5962,6 +5975,9 @@ function createGame() {
     }
     if (action === 'spin') {
       chordPress('spin', 'pad');
+    }
+    if (action === 'special') {
+      padSpecialPress();
     }
   }
 
@@ -5980,9 +5996,10 @@ function createGame() {
     return { charge: 0, readyLeft: 0, active: 0, blend: 0, pierced: false, usedAt: -Infinity, readyAt: -Infinity };
   }
 
-  // 同時押しを見るための、ボタンを押した実時間。drift はドリフトのボタン、spin は回転のボタン（まだ押していない時は -1）
+  // 同時押しを見るための、ボタンを押した実時間。drift はドリフトのボタン、spin は回転のボタン、padSpecial はパッドの LB（まだ押していない時は -1）。
+  // driftSource は、ドリフトをどちらで押したか（'mouse' か 'pad'）。マウスは「左＋右クリック」、パッドは「LB＋RB」と、相手のボタンが違うため
   function newChord() {
-    return { drift: -1, spin: -1 };
+    return { drift: -1, spin: -1, driftSource: '', padSpecial: -1 };
   }
 
   // 必殺技が使えるステージか。チュートリアルの間と、SPECIAL_FROM_STAGE_INDEX より前のステージでは使えない
@@ -6037,6 +6054,7 @@ function createGame() {
     // 同じ同時押しで2回出ないように、押した時刻を消す
     state.chord.drift = -1;
     state.chord.spin = -1;
+    state.chord.padSpecial = -1;
     // ドリフトをためている途中なら、やめる（ブレーキを残さないため）。同時押しの左クリックでドリフトが始まらないよう、押した印も消す
     fish.driftHeld = false;
     fish.driftCharge = 0;
@@ -6133,13 +6151,36 @@ function createGame() {
     const now = state.realTime;
     if (action === 'drift') {
       chord.drift = now;
-      if (chord.spin >= 0 && now - chord.spin <= CONFIG.SPECIAL_CHORD_TIME) {
+      chord.driftSource = source;
+      // 相手のボタンは、マウスなら回転（右クリック）、パッドなら LB（v172）
+      let partner = chord.spin;
+      if (source === 'pad') {
+        partner = chord.padSpecial;
+      }
+      if (partner >= 0 && now - partner <= CONFIG.SPECIAL_CHORD_TIME) {
         useSpecial();
       }
       return;
     }
+    // パッドの回転（B）は、同時押しの相手ではなくなった（v172。パッドの必殺技は LB＋RB）
+    if (source === 'pad') {
+      return;
+    }
     chord.spin = now;
-    if (chord.drift >= 0 && now - chord.drift <= CONFIG.SPECIAL_CHORD_TIME) {
+    if (chord.drift >= 0 && chord.driftSource === 'mouse' && now - chord.drift <= CONFIG.SPECIAL_CHORD_TIME) {
+      useSpecial();
+    }
+  }
+
+  // パッドの LB を押した（v172）。単独では何もしない。RB（ドリフト）が SPECIAL_CHORD_TIME 以内に押されていれば必殺技を出す
+  function padSpecialPress() {
+    if (!specialReady()) {
+      return;
+    }
+    const chord = state.chord;
+    const now = state.realTime;
+    chord.padSpecial = now;
+    if (chord.drift >= 0 && chord.driftSource === 'pad' && now - chord.drift <= CONFIG.SPECIAL_CHORD_TIME) {
       useSpecial();
     }
   }
@@ -13892,6 +13933,7 @@ function createRenderer(game, canvas) {
     // 光の三角形（試作8）。敵やエフェクトに隠れないよう、一番手前に描く
     drawShards(state);
     beginScreen(mainCtx);
+    drawSpecialLines(state, w, h);
     drawSpeedBurst(state, w, h);
     drawDamageNumbers(state, camX - shakeX, camY - shakeY, scale);
 
@@ -14556,19 +14598,42 @@ function createRenderer(game, canvas) {
     }
     const k = clamp(state.speedBurst / CONFIG.SPEED_BURST_TIME, 0, 1);
     const elapsed = CONFIG.SPEED_BURST_TIME - state.speedBurst;
-    const dx = -Math.cos(state.speedBurstAngle);
-    const dy = -Math.sin(state.speedBurstAngle);
+    drawScreenLines(w, h, state.speedBurstAngle, elapsed, CONFIG.SPEED_BURST_LINES, CONFIG.SPEED_BURST_WIDTH, CONFIG.SPEED_BURST_ALPHA * k, speedLineColor(), 0);
+  }
+
+  // 限界突破中の、黄色い加速線（v172）。ダッシュの間ずっと、画面全体に薄く流す。出始めと終わりぎわは SPECIAL_LINES_FADE かけて濃さを変える。
+  // 倒した時の線（drawSpeedBurst）は、今までどおり上に重なって出る
+  function drawSpecialLines(state, w, h) {
+    const special = state.special;
+    if (special.active <= 0) {
+      return;
+    }
+    const sinceUse = state.realTime - special.usedAt;
+    const fade = Math.min(1, sinceUse / CONFIG.SPECIAL_LINES_FADE, special.active / CONFIG.SPECIAL_LINES_FADE);
+    // 向き。SPECIAL_LINES_FOLLOW が true ならカジキの進む向き、false ならいつも真横
+    let angle = 0;
+    if (CONFIG.SPECIAL_LINES_FOLLOW) {
+      angle = state.fish.moveAngle;
+    }
+    drawScreenLines(w, h, angle, sinceUse, CONFIG.SPECIAL_LINES_COUNT, CONFIG.SPECIAL_LINES_WIDTH, CONFIG.SPECIAL_LINES_ALPHA * fade, goldColors.sparkle, CONFIG.SPECIAL_LINES_SEED);
+  }
+
+  // 画面全体に、angle の向きと逆へ流れる線を count 本描く（倒した時の線と、限界突破中の線で共通）。
+  // elapsed は流し始めてからの秒、seedAdd は線の並びを変えるために種へ足す数。長さ・流れる速さ・真ん中を空ける幅は SPEED_BURST_* を使う
+  function drawScreenLines(w, h, angle, elapsed, count, width, alpha, color, seedAdd) {
+    const dx = -Math.cos(angle);
+    const dy = -Math.sin(angle);
     const diag = Math.hypot(w, h);
-    const rnd = makeRng(CONFIG.SEAWEED_SEED);
-    ctx.strokeStyle = speedLineColor();
-    ctx.lineWidth = CONFIG.SPEED_BURST_WIDTH;
+    const rnd = makeRng(CONFIG.SEAWEED_SEED + seedAdd);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
     ctx.lineCap = 'round';
-    ctx.globalAlpha = CONFIG.SPEED_BURST_ALPHA * k;
+    ctx.globalAlpha = alpha;
     const span = diag + CONFIG.SPEED_BURST_LENGTH.y;
     const clear = CONFIG.SPEED_BURST_CENTER_CLEAR * Math.min(w, h);
     // 流れと直角の向きに、画面がどこまであるか（真ん中から端まで）。線を画面の外に置いて無駄にしないよう、この中に全部置く
     const halfSide = (Math.abs(dx) * h + Math.abs(dy) * w) / 2;
-    for (let i = 0; i < CONFIG.SPEED_BURST_LINES; i++) {
+    for (let i = 0; i < count; i++) {
       // 線ごとに、流れと直角の向きのずれ・流れる向きの出だし・長さを決める（毎フレーム同じ値になるよう種を固定）
       // 真ん中（進む向きの軸のまわり SPEED_BURST_CENTER_CLEAR ぶん）は空けて、その外側にだけ置く
       const u = rnd() - 0.5;
@@ -15779,6 +15844,19 @@ function start() {
       c.closePath();
       c.fill();
       c.globalAlpha = 1;
+    }
+    // 満タンで使える間の案内（v172）。画面の中央の少し上に、点滅させずに出したままにする。出る瞬間だけ、大きく出て縮む
+    if (glowing) {
+      let promptText = CONFIG.SPECIAL_PROMPT_TEXTS.mouse;
+      if (s.inputMode === 'pad') {
+        promptText = CONFIG.SPECIAL_PROMPT_TEXTS.pad;
+      }
+      const promptPop = statPop(info.sinceReady, CONFIG.SPECIAL_PROMPT_POP.x, CONFIG.SPECIAL_PROMPT_POP.y);
+      c.save();
+      c.translate(CONFIG.SPECIAL_PROMPT_POS.x * unit, CONFIG.SPECIAL_PROMPT_POS.y * unit);
+      c.scale(promptPop, promptPop);
+      drawSceneText(c, promptText, 0, 0, CONFIG.SPECIAL_PROMPT_SIZE * unit, boardColors.fish, 'center', boardColors.outline);
+      c.restore();
     }
     if (!starting) {
       return;
@@ -17691,6 +17769,9 @@ function start() {
     if (pressed(CONFIG.PAD_BUTTON_DRIFT)) {
       game.padDown('drift');
     }
+    if (pressed(CONFIG.PAD_BUTTON_SPECIAL)) {
+      game.padDown('special');
+    }
   }
 
   // ===== ステージセレクト（v104） =====
@@ -18554,6 +18635,9 @@ function start() {
     let labelText = '';
     if (barShown && special.ready) {
       labelText = CONFIG.SPECIAL_LABEL_TEXTS.ready;
+      if (s.inputMode === 'pad') {
+        labelText = CONFIG.SPECIAL_LABEL_TEXTS.readyPad;
+      }
     }
     if (barShown && special.active) {
       labelText = CONFIG.SPECIAL_LABEL_TEXTS.active;
