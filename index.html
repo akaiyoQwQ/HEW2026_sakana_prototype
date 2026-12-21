@@ -1175,10 +1175,10 @@ const CONFIG = {
   // 下から順に。need は、そのランクになる「集めた S」の数。次までに要る数が 2・4・6・8 とだんだん増える
   FRESH_RANKS: [
     { name: '並', need: 0 },
-    { name: '上', need: 2 },
-    { name: '特上', need: 6 },
-    { name: '極上', need: 12 },
-    { name: '限界突破', need: 20 },
+    { name: '上', need: 10 },
+    { name: '特上', need: 25 },
+    { name: '極上', need: 45 },
+    { name: '限界突破', need: 70 },
   ],
   // ===== タイムボーナス（試作17）。クリアした瞬間の残り時間が、そのまま点になる。制限時間のないステージには付かない =====
   TIME_BONUS_PER_SEC: 400,      // 点。残り1秒あたりの点
@@ -1201,14 +1201,15 @@ const CONFIG = {
   // 点が入るたびにゲージが溜まり、満タンの間に左クリックと右クリック（パッドは B と RB）を同時に押すと使える。
   // 使うと SPECIAL_TIME の間、一気に加速して無敵になり、触れた魚・岩・ウニを全部貫く。満タンのまま SPECIAL_EXPIRE_TIME たつと切れて、0 から溜め直し
   SPECIAL_FROM_STAGE_INDEX: 2,  // ステージの番号（0 が最初）。この番号のステージから使える。2 は STAGE 3（ボス）。それより前はゲージを出さない
-  SPECIAL_TIME: 2.0,            // 秒。ダッシュの長さ
+  SPECIAL_TIME: 5.0,            // 秒。ダッシュの長さ
   SPECIAL_SPEED: 2600,          // px/秒。ダッシュ中の速さの最低。遅い時に使っても、これは出る
   SPECIAL_SPEED_ADD: 1200,      // px/秒。使った瞬間の速さに上乗せする量（試作23）。ダッシュ中の速さは「使った瞬間の速さ ＋ これ」と SPECIAL_SPEED の、速いほう。
                                 // 決まった速さだけだと、もう速い時（ボス戦の後半など）に使っても速くならないため
   SPECIAL_END_BLEND: 0.4,       // 秒。ダッシュが終わってから、元の速さへ戻るまで
   SPECIAL_END_BLINK_TIME: 0.6,  // 秒。ダッシュが終わった後、金色が点滅してから消えるまで（この間はまだ貫ける）
   SPECIAL_EXPIRE_TIME: 8.0,     // 秒。満タンになってから、使わないと切れるまで。この間、ゲージがだんだん減っていく
-  SPECIAL_GAUGE_POINTS_CHASE: 8000,  // 点。サメを追うボスのステージで、満タンに要る点。ほかのステージは「S 1つぶんの点」と同じ。
+  SPECIAL_GAUGE_POINTS_CHASE: 24000, // 点。サメを追うボスのステージで、満タンに要る点（v170 で 8000 → 24000。すぐ溜まりすぎたため）
+  SPECIAL_GAUGE_SCALE: 3,       // 倍。ボス以外のステージで、満タンに要る点が「S 1つぶんの点」の何倍か（v170。それまでは S 1つぶんと同じだった）
                                 // ボスは S 1つぶんが小さい（魚が次々出てくるため）ので、そのままだと1〜2体ごとに使えてしまう
   SPECIAL_CHORD_TIME: 0.12,     // 秒。同時押しとみなす、2つのボタンを押した時刻のずれ
   SPECIAL_HITSTOP: 0.08,        // 秒。出した瞬間に、一瞬止まる長さ
@@ -1233,6 +1234,11 @@ const CONFIG = {
   SPECIAL_READY_BLINK: 0.4,     // 秒。満タンの間、ゲージが光る1回の長さ
   SPECIAL_READY_GLOW: 0.12,     // 満タンで使える間、画面全体にうっすら重ねる黄色の、いちばん濃い時の濃さ（試作24）
   SPECIAL_READY_GLOW_TIME: 1.0, // 秒。その黄色が、濃くなって薄くなる1回の長さ
+  // 「もうすぐ切れる」の知らせ（v170）。満タンが切れる前と、ダッシュが終わる前に、黄色の点滅を速く濃くする
+  SPECIAL_READY_WARN_TIME: 3.0, // 秒。満タンが切れる何秒前から知らせるか
+  SPECIAL_DASH_WARN_TIME: 1.0,  // 秒。ダッシュが終わる何秒前から知らせるか（ダッシュ中は、ふだん黄色を重ねていない）
+  SPECIAL_WARN_GLOW: 0.24,      // 知らせの黄色の、いちばん濃い時の濃さ
+  SPECIAL_WARN_GLOW_TIME: 0.33, // 秒。知らせの黄色が、濃くなって薄くなる1回の長さ
   SPECIAL_LABEL_TEXTS: { ready: '左＋右クリックで限界突破', active: '限界突破中' }, // ゲージの下の一言。ready は満タンの間、active は使っている間
   SPECIAL_LABEL_SIZE: 13,       // px。その一言の大きさ。ゲージの棒の中に重ねて出すので、棒の高さに収まる大きさ
   SPECIAL_LABEL_POS_Y: 0,       // px。ゲージの上の端から、その一言の上の端まで。0 で棒の中（下に出すと、ボス戦のサメの残り回数の丸に重なるため）
@@ -5995,7 +6001,7 @@ function createGame() {
     if (currentStage().chase) {
       return CONFIG.SPECIAL_GAUGE_POINTS_CHASE;
     }
-    return scoreUnit();
+    return scoreUnit() * CONFIG.SPECIAL_GAUGE_SCALE;
   }
 
   // 今、必殺技が使えるか（満タンで、まだ切れていなくて、使っている途中でもない）
@@ -6111,7 +6117,9 @@ function createGame() {
     } else {
       ratio = clamp(special.charge / specialNeed(), 0, 1);
     }
+    // readyLeft は満タンが切れるまで、activeLeft はダッシュが終わるまでの残り秒（画面側が「もうすぐ切れる」の知らせに使う）
     return { unlocked: specialUnlocked(), ratio: ratio, ready: ready, active: active,
+      readyLeft: special.readyLeft, activeLeft: special.active,
       sinceUse: state.realTime - special.usedAt, sinceReady: state.realTime - special.readyAt };
   }
 
@@ -15718,6 +15726,14 @@ function start() {
     if (info.ready && !s.title && game.resultInfo() === null) {
       glowing = true;
     }
+    // もうすぐ切れる時の知らせ（v170）。warnAge は、知らせが始まってからの秒（始まっていなければ -1）
+    let warnAge = -1;
+    if (glowing && info.readyLeft <= CONFIG.SPECIAL_READY_WARN_TIME) {
+      warnAge = CONFIG.SPECIAL_READY_WARN_TIME - info.readyLeft;
+    }
+    if (info.active && info.activeLeft <= CONFIG.SPECIAL_DASH_WARN_TIME && game.resultInfo() === null) {
+      warnAge = CONFIG.SPECIAL_DASH_WARN_TIME - info.activeLeft;
+    }
     if (!info.active && !starting && !glowing) {
       specialFx.hidden = true;
       return;
@@ -15733,7 +15749,14 @@ function start() {
     const fishAt = renderer.worldToFrame(s.fish.pos);
     const fishX = fishAt.x;
     const fishY = fishAt.y;
-    if (glowing) {
+    if (warnAge >= 0) {
+      // 知らせ：始まった瞬間を 0 として、速く濃く点滅させる（ふだんの点滅と見分けが付くように）
+      const warnWave = (1 - Math.cos(warnAge / CONFIG.SPECIAL_WARN_GLOW_TIME * TAU)) / 2;
+      c.globalAlpha = CONFIG.SPECIAL_WARN_GLOW * warnWave;
+      c.fillStyle = boardColors.fish;
+      c.fillRect(0, 0, fr.width, fr.height);
+      c.globalAlpha = 1;
+    } else if (glowing) {
       // 満タンになった瞬間を 0 として、0 → いちばん濃い → 0 を、SPECIAL_READY_GLOW_TIME ごとに繰り返す（cos で、なめらかに行き来させる）
       const wave = (1 - Math.cos(info.sinceReady / CONFIG.SPECIAL_READY_GLOW_TIME * TAU)) / 2;
       c.globalAlpha = CONFIG.SPECIAL_READY_GLOW * wave;
