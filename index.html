@@ -1683,8 +1683,9 @@ const CONFIG = {
   SPIN_FX_ROWS: 1,              // 段。シートの縦に並ぶコマの数。左上から右へ、段の終わりで次の段の左へ進む
   SPIN_FX_ALPHA_CUT: 128,       // 0〜255。絵の半透明のドットを分ける境目（v156）。これ以上の濃さは不透明に、未満は消す。128 ＝ 濃さ 50%。0 にすると分けずに、半透明のまま描く
   SPIN_FX_ALPHA: 1.0,           // エフェクトの濃さ
-  // 回転の終わりぎわの絵（v173）。回転（右クリックもドリフトの解放も）が終わった瞬間から、1回だけ流す。カジキに付いていく
-  SPIN_END_FX_FPS: 10,          // コマ/秒。流す速さ（もらった GIF と同じ、1コマ 0.1秒）
+  // 回転の終わりぎわの絵（v173）。v174：回転（右クリックもドリフトの解放も）の攻撃判定が終わる瞬間に、ちょうど最後のコマが終わるように、
+  // 回転の終わりから逆算して流し始める（流す長さ ＝ SPIN_END_FX_COLS ÷ SPIN_END_FX_FPS）。その間は、回転中の絵の代わりにこれを描く。カジキに付いていく
+  SPIN_END_FX_FPS: 40,          // コマ/秒。流す速さ（v174 で 10 → 40。10コマで 0.25秒）
   SPIN_END_FX_COLS: 10,         // コマ。シートの横に並ぶコマの数
   SPIN_END_FX_LENGTH: 384,      // px。横の長さ。回転中の絵（SPIN_FX_LENGTH）と同じにして、つながって見せる。高さはコマの縦横比のまま
   SPIN_END_FX_OFFSET: vec2(0, 0), // px。魚の中心からのずれ（魚の進む向き基準。X は前がプラス、Y は右手側がプラス）
@@ -4337,7 +4338,22 @@ function spinFxFrameRect(sheet, elapsed) {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, aspect: fh / fw };
 }
 
-// 回転の終わりぎわの絵のシートから、回転が終わってからの時間 age（秒）のコマの切り出す範囲を返す（v173）。
+// 回転の終わりぎわの絵を流し始めてからの秒（v174）。まだ流し始めていない時と、回転していない時は -1。
+// 流し始めるのは「回転の長さ −（コマ数 ÷ 速さ）」。こうすると、最後のコマが終わる瞬間と、回転（攻撃判定）が終わる瞬間がそろう。
+// total は回転を始めた時の長さ、timer は回転の残り時間
+function spinEndFxAge(total, timer) {
+  if (timer <= 0) {
+    return -1;
+  }
+  const startAt = total - CONFIG.SPIN_END_FX_COLS / CONFIG.SPIN_END_FX_FPS;
+  const age = (total - timer) - startAt;
+  if (age < 0) {
+    return -1;
+  }
+  return age;
+}
+
+// 回転の終わりぎわの絵のシートから、流し始めてからの時間 age（秒）のコマの切り出す範囲を返す（v173）。
 // 最後のコマまで流れ終わっていたら null。コマの幅が割り切れない（2048 ÷ 10）ので、境目は整数に丸める
 function spinEndFxFrameRect(sheet, age) {
   const frame = Math.floor(age * CONFIG.SPIN_END_FX_FPS);
@@ -4765,7 +4781,6 @@ function createGame() {
       killBonusHold: 0,        // 撃破ぶんが減り始めるまでの残り時間
       killBonusDecayFrom: 0,   // 減り始めた時点の撃破ぶん
       spinTimer: 0,            // 残り回転時間。0より大きい間は回転アタック中
-      spinEndAge: -1,          // 回転が終わってからの秒（v173。終わりぎわの絵のコマ送りに使う）。流していない時は -1
       spinTotal: CONFIG.SPIN_DURATION, // 今の回転の、始めた時の長さ（v149。種類で違う）。エフェクトのコマ送りに使う
       spinCooldown: 0,         // 次の回転を出せるまでの残り時間
       spinKind: 'normal',      // 今の回転の種類。'normal' = クリック / 'drift' = ドリフト解放。見た目の色だけが変わる
@@ -6251,8 +6266,6 @@ function createGame() {
     // 回転の長さは種類で決まる（v149）。エフェクトのコマ送りに使うので、始めた時の長さも覚えておく
     fish.spinTotal = spinDurationOf(kind);
     fish.spinTimer = fish.spinTotal;
-    // 前の回転の終わりぎわの絵が流れている途中なら、そこで消す（新しい回転の絵と重ならないように）
-    fish.spinEndAge = -1;
     fish.spinCooldown = 0;
     fish.spinKind = kind;
     state.stats.spins++;
@@ -8798,18 +8811,7 @@ function createGame() {
       if (fish.spinTimer <= 0) {
         fish.spinTimer = 0;
         fish.spinCooldown = CONFIG.SPIN_COOLDOWN;
-        // 回転が終わった。ここから終わりぎわの絵を流す（v173）
-        fish.spinEndAge = 0;
       }
-    } else if (fish.spinEndAge >= 0) {
-      // 終わりぎわの絵を進める。全部のコマが流れ終わったら止める（クールタイムとは別に数える）
-      fish.spinEndAge += dt;
-      if (fish.spinEndAge >= CONFIG.SPIN_END_FX_COLS / CONFIG.SPIN_END_FX_FPS) {
-        fish.spinEndAge = -1;
-      }
-    }
-    if (fish.spinTimer > 0) {
-      // 回転中は、クールタイムを数えない（上で回転の残り時間を減らしている）
     } else if (fish.spinCooldown > 0) {
       fish.spinCooldown -= dt;
     }
@@ -11203,11 +11205,12 @@ function createRenderer(game, canvas) {
     sprites.spinEndFxFront = alphaCutSprite(img, CONFIG.SPIN_END_FX_ALPHA_CUT);
   });
 
-  // 回転の終わりぎわの絵（v173）。回転が終わってからの時間で今のコマを決め、回転中の絵と同じく魚の位置・進む向きに合わせて描く。
+  // 回転の終わりぎわの絵（v173）。流し始めてからの時間で今のコマを決め、回転中の絵と同じく魚の位置・進む向きに合わせて描く。
   // frontSide が true なら明るい水色の絵（手前）、false なら濃い青の絵（奥）
   function drawSpinEndFx(state, frontSide) {
     const fish = state.fish;
-    if (fish.spinEndAge < 0) {
+    const age = spinEndFxAge(fish.spinTotal, fish.spinTimer);
+    if (age < 0) {
       return;
     }
     let sheet = sprites.spinEndFxBack;
@@ -11217,7 +11220,7 @@ function createRenderer(game, canvas) {
     if (sheet === null) {
       return;
     }
-    const rect = spinEndFxFrameRect(sheet, fish.spinEndAge);
+    const rect = spinEndFxFrameRect(sheet, age);
     if (rect === null) {
       return;
     }
@@ -11239,6 +11242,10 @@ function createRenderer(game, canvas) {
   function drawSpinFx(state, frontSide) {
     const fish = state.fish;
     if (fish.spinTimer <= 0) {
+      return;
+    }
+    // 終わりぎわの絵を流している間は、そちらに任せる（v174。2つ重ねると、らせんが二重に見えるため）
+    if (spinEndFxAge(fish.spinTotal, fish.spinTimer) >= 0) {
       return;
     }
     let sheet = sprites.spinFxBack;
