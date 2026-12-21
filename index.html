@@ -1225,13 +1225,14 @@ const CONFIG = {
   SPECIAL_CALL_POP: 1.8,        // 倍。その文字が出る瞬間の大きさ
   SPECIAL_CALL_POP_TIME: 0.2,   // 秒。大きく出た文字が落ち着くまで
   SPECIAL_CALL_FADE: 0.2,       // 秒。終わりに薄くなって消える長さ
-  SPECIAL_ZOOM_SPEED: 600,      // px/秒。ダッシュの間のカメラの引き具合を決める速さ。ダッシュ中は本当の速さではなく、この速さの時の引き具合にして、カジキを大きめに映す
   SPECIAL_TAIL: vec2(420, 46),  // px。ダッシュの間、カジキの後ろに引く光の尾。x が長さ、y が根元の太さ（カメラが引いていない時）
   SPECIAL_TAIL_BACK: 30,        // px。光の尾の根元を、カジキの真ん中からこれだけ後ろに置く
   SPECIAL_TAIL_ALPHA: 0.9,      // 光の尾の濃さ
   SPECIAL_KILL_FX_SCALE: 1.5,   // 倍。出した瞬間と、ダッシュ中に貫いた時に足す、しぶきの大きさ
   SPECIAL_KILL_SHAKE: vec2(7, 0.14), // ダッシュ中に貫いた時の揺れ。x が幅（px）、y が長さ（秒）
   SPECIAL_READY_BLINK: 0.4,     // 秒。満タンの間、ゲージが光る1回の長さ
+  SPECIAL_READY_GLOW: 0.12,     // 満タンで使える間、画面全体にうっすら重ねる黄色の、いちばん濃い時の濃さ（試作24）
+  SPECIAL_READY_GLOW_TIME: 1.0, // 秒。その黄色が、濃くなって薄くなる1回の長さ
   SPECIAL_LABEL_TEXTS: { ready: '左＋右クリックで限界突破', active: '限界突破中' }, // ゲージの下の一言。ready は満タンの間、active は使っている間
   SPECIAL_LABEL_SIZE: 13,       // px。その一言の大きさ。ゲージの棒の中に重ねて出すので、棒の高さに収まる大きさ
   SPECIAL_LABEL_POS_Y: 0,       // px。ゲージの上の端から、その一言の上の端まで。0 で棒の中（下に出すと、ボス戦のサメの残り回数の丸に重なるため）
@@ -10282,12 +10283,8 @@ function createGame() {
       return;
     }
     state.driftZoomActive = false;
-    // 必殺技の間と、その直後（試作22）は、カメラの引きを抑えて、カジキを大きめに映す
-    let zoomSpeed = totalSpeed();
-    if ((state.special.active > 0 || state.special.blend > 0) && zoomSpeed > CONFIG.SPECIAL_ZOOM_SPEED) {
-      zoomSpeed = CONFIG.SPECIAL_ZOOM_SPEED;
-    }
-    state.zoom = cameraZoomStep(state.zoom, zoomSpeed, realDt);
+    // 必殺技の間も、ふだんどおり速さに合わせて引く（試作24。寄せると近すぎて、先が見えなかったため）
+    state.zoom = cameraZoomStep(state.zoom, totalSpeed(), realDt);
   }
 
   // ---------- スタート演出 ----------
@@ -13516,6 +13513,13 @@ function createRenderer(game, canvas) {
     return vec2(x / lastView.scale + lastView.camX, y / lastView.scale + lastView.camY);
   }
 
+  // ステージの中の位置が、枠（16:9）の中のどこに映っているか（枠の左上からの CSS ピクセル）。screenToWorld の逆。
+  // 画面側が、カジキの位置に合わせて必殺技の輪や光の尾を重ねるのに使う（試作24。カメラの揺れや寄せ方も、描いた時と同じになる）
+  function worldToFrame(pos) {
+    const dpr = window.devicePixelRatio || 1;
+    return vec2((pos.x - lastView.camX) * lastView.scale / dpr, (pos.y - lastView.camY) * lastView.scale / dpr);
+  }
+
   function render() {
     // 前のフレームの描き先や変換が残っていても、画面のキャンバスから描き始める
     ctx = mainCtx;
@@ -14680,7 +14684,7 @@ function createRenderer(game, canvas) {
     return sprites.zako[0];
   }
 
-  return { render: render, resize: resize, frameRect: frameRect, screenToWorld: screenToWorld, fishImage: fishImage, spinFxImages: spinFxImages, zakoImage: zakoImage, zakoPopImages: zakoPopImages, hitFxSheets: hitFxSheets };
+  return { render: render, resize: resize, frameRect: frameRect, screenToWorld: screenToWorld, worldToFrame: worldToFrame, fishImage: fishImage, spinFxImages: spinFxImages, zakoImage: zakoImage, zakoPopImages: zakoPopImages, hitFxSheets: hitFxSheets };
 }
 
 // ============================================================
@@ -15709,7 +15713,12 @@ function start() {
     // 出した瞬間の演出が、全部終わるまでの長さ
     const startTime = Math.max(CONFIG.SPECIAL_CALL_TIME, CONFIG.SPECIAL_FLASH.y, CONFIG.SPECIAL_RING.y + CONFIG.SPECIAL_RING_GAP * CONFIG.SPECIAL_RING_COUNT);
     const starting = age >= 0 && age < startTime;
-    if (!info.active && !starting) {
+    // 満タンで使える間は、画面全体をうっすら黄色く点滅させる（試作24）。遊んでいる間だけ（看板やタイトルの間は出さない）
+    let glowing = false;
+    if (info.ready && !s.title && game.resultInfo() === null) {
+      glowing = true;
+    }
+    if (!info.active && !starting && !glowing) {
       specialFx.hidden = true;
       return;
     }
@@ -15721,8 +15730,17 @@ function start() {
     // 大きさは、画面の高さ 720（SCENE_VIEW_SIZE）の時の値で持っているので、今の枠の高さに合わせる
     const unit = fr.height / CONFIG.SCENE_VIEW_SIZE.y;
     // カジキが、画面のどこに映っているか
-    const fishX = fr.width / 2 + (s.fish.pos.x - s.camera.x) / s.zoom * unit;
-    const fishY = fr.height / 2 + (s.fish.pos.y - s.camera.y) / s.zoom * unit;
+    const fishAt = renderer.worldToFrame(s.fish.pos);
+    const fishX = fishAt.x;
+    const fishY = fishAt.y;
+    if (glowing) {
+      // 満タンになった瞬間を 0 として、0 → いちばん濃い → 0 を、SPECIAL_READY_GLOW_TIME ごとに繰り返す（cos で、なめらかに行き来させる）
+      const wave = (1 - Math.cos(info.sinceReady / CONFIG.SPECIAL_READY_GLOW_TIME * TAU)) / 2;
+      c.globalAlpha = CONFIG.SPECIAL_READY_GLOW * wave;
+      c.fillStyle = boardColors.fish;
+      c.fillRect(0, 0, fr.width, fr.height);
+      c.globalAlpha = 1;
+    }
     // 光の尾。カジキの少し後ろから、進む向きと逆へ、細くなりながら薄くなる
     if (info.active) {
       const dirX = Math.cos(s.fish.moveAngle);
