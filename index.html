@@ -626,6 +626,7 @@
     <div class="hud-toggles">
       <button class="toggle" id="hudSpinToggle" type="button">回転 ON</button>
       <button class="toggle" id="hudDriftToggle" type="button">ドリフト ON</button>
+      <button class="toggle" id="hudSpecialToggle" type="button">限界突破 OFF</button>
       <button class="toggle" id="hudCursorToggle" type="button">カーソル ON</button>
       <button class="toggle" id="hudArrowToggle" type="button">矢印 ON</button>
       <button class="toggle" id="hudSoundToggle" type="button">音 ON</button>
@@ -2286,6 +2287,7 @@ const CONFIG = {
   // どの向きの雑魚・壊せる壁）を壊して進め、ボスの攻撃も効かない。速さが PIERCE_SPEED_OFF を下回ると金色が点滅を始め、
   // PIERCE_BLINK_TIME たったら終わる（点滅の間もまだ貫ける）。点滅の間にまた PIERCE_SPEED_ON を超えたら入り直す
   SETTING_PIERCE_DEFAULT: false, // メニューの「貫通モード」の最初の値
+  SPECIAL_DEFAULT_ON: false,    // 右上の「限界突破」のボタンの最初の値（v178）。false で必殺技なし（ゲージは STAGE 1・2 と同じ表示）。true で v177 までと同じ
   PIERCE_SPEED_ON: 1800,        // px/秒。貫ける状態に入る速さ（金色のふちが出る PLAYER_GOLD_SPEED_ON より上）
   PIERCE_SPEED_OFF: 1600,       // px/秒。これを下回ったら点滅を始める
   PIERCE_BLINK_TIME: 3,         // 秒。点滅してから終わるまで
@@ -2508,6 +2510,7 @@ const SETTINGS = {
   aimArrow: CONFIG.SETTING_AIM_ARROW_DEFAULT, // カーソルの方向の矢印を出すか（v165）。カーソルの輪とは別に切り替える（どちらが見やすいか比べられるように）
   timeLimit: CONFIG.SETTING_TIME_LIMIT_DEFAULT, // 制限時間。ステージを始める時に読む
   pierce: CONFIG.SETTING_PIERCE_DEFAULT, // 貫通モード（v136）。速い時に、ステージの壁以外の物を何でも貫ける
+  special: CONFIG.SPECIAL_DEFAULT_ON, // 必殺技「限界突破ダッシュ」を使うか（v178）。右上のボタンで切り替える
   inputCapOn: CONFIG.SETTING_INPUT_CAP_ON_DEFAULT, // 入力の上限を使うか
   inputCap: CONFIG.SETTING_INPUT_CAP_DEFAULT, // 入力の上限の値
 };
@@ -6062,6 +6065,10 @@ function createGame() {
 
   // 必殺技が使えるステージか。チュートリアルの間と、SPECIAL_FROM_STAGE_INDEX より前のステージでは使えない
   function specialUnlocked() {
+    // 右上のボタンで OFF にしている間は、どのステージでも使えない（v178）
+    if (!SETTINGS.special) {
+      return false;
+    }
     if (state.tutorial.active) {
       return false;
     }
@@ -6134,6 +6141,16 @@ function createGame() {
   // 必殺技の時間を進める。実時間で進める
   function updateSpecial(realDt) {
     const special = state.special;
+    // 必殺技が使えない間（右上のボタンが OFF、など）は、溜まっていた分を捨てる（v178）。
+    // 遊んでいる途中で OFF にした時、ダッシュ中ならここで終わらせて、足していた速さは SPECIAL_END_BLEND かけて消す
+    if (!specialUnlocked()) {
+      if (special.active > 0) {
+        special.active = 0;
+        special.blend = CONFIG.SPECIAL_END_BLEND;
+      }
+      special.charge = 0;
+      special.readyLeft = 0;
+    }
     if (special.active > 0) {
       special.active -= realDt;
       // クリアした時と、時間切れになった時は、そこで終わり
@@ -18162,6 +18179,7 @@ function start() {
   const capNumber = document.getElementById('capNumber');
   const hudSpinToggle = document.getElementById('hudSpinToggle');
   const hudDriftToggle = document.getElementById('hudDriftToggle');
+  const hudSpecialToggle = document.getElementById('hudSpecialToggle'); // 必殺技「限界突破ダッシュ」のあり・なし（v178）
   const hudCursorToggle = document.getElementById('hudCursorToggle');
   const setCursor = document.getElementById('setCursor');
   const hudArrowToggle = document.getElementById('hudArrowToggle');
@@ -18194,6 +18212,7 @@ function start() {
     showToggle(setInputCap, SETTINGS.inputCapOn, '');
     showToggle(hudSpinToggle, SETTINGS.spin, '回転 ');
     showToggle(hudDriftToggle, SETTINGS.drift, 'ドリフト ');
+    showToggle(hudSpecialToggle, SETTINGS.special, '限界突破 ');
     showToggle(setCursor, SETTINGS.cursor, '');
     showToggle(hudCursorToggle, SETTINGS.cursor, 'カーソル ');
     showToggle(setArrow, SETTINGS.aimArrow, '');
@@ -18246,6 +18265,7 @@ function start() {
   onToggle(setInputCap, function () { SETTINGS.inputCapOn = !SETTINGS.inputCapOn; });
   onToggle(hudSpinToggle, function () { SETTINGS.spin = !SETTINGS.spin; });
   onToggle(hudDriftToggle, function () { SETTINGS.drift = !SETTINGS.drift; });
+  onToggle(hudSpecialToggle, function () { SETTINGS.special = !SETTINGS.special; });
   onToggle(setCursor, function () { SETTINGS.cursor = !SETTINGS.cursor; });
   onToggle(hudCursorToggle, function () { SETTINGS.cursor = !SETTINGS.cursor; });
   onToggle(setArrow, function () { SETTINGS.aimArrow = !SETTINGS.aimArrow; });
@@ -18799,6 +18819,13 @@ function start() {
     // 必殺技のゲージ（試作22）。棒は、必殺技が使えるステージで、看板が出ていない間だけ出す（時計とコンボは、そのまま出す）
     const special = game.specialInfo();
     let barShown = special.unlocked;
+    // 必殺技を OFF にしている間（v178）は、必殺技が入る前のゲージに戻す：どのステージでも棒を出して、点の溜まり具合（S 1つぶんで満タン → 0 から）を見せる。
+    // チュートリアルの間は点を数えないので出さない
+    let plainGauge = false;
+    if (!SETTINGS.special && !s.tutorial.active) {
+      plainGauge = true;
+      barShown = true;
+    }
     if (resNow !== null) {
       barShown = false;
     }
@@ -18807,7 +18834,11 @@ function start() {
     } else {
       scoreBar.style.visibility = 'hidden';
     }
-    scoreFill.style.width = (special.ratio * 100) + '%';
+    if (plainGauge) {
+      scoreFill.style.width = (score.ratio * 100) + '%';
+    } else {
+      scoreFill.style.width = (special.ratio * 100) + '%';
+    }
     // 満タンの間は、SPECIAL_READY_BLINK ごとに、明るい色と元の色を行き来させる
     let fillColor = '';
     if (special.ready) {
