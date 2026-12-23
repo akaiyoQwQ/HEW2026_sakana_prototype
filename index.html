@@ -7594,8 +7594,7 @@ function createGame() {
       state.shakeAmp = CONFIG.BOSS_DEATH_SHAKE;
       state.screenFlash = CONFIG.BOSS_DEATH_FLASH;
       state.screenFlashMax = CONFIG.BOSS_DEATH_FLASH;
-      spawnBurstFx(hitPoint, CONFIG.HIT_FX_SCALE_BOSS_DEATH);
-      spawnBurstFx(c.pos, CONFIG.HIT_FX_SCALE_BOSS_DEATH);
+      // v176：ここで出していたオレンジの火花（当てた所と、サメの中心の2か所）はなくした。爆発の絵（chaseExplosion）だけを見せる
       return;
     }
     // 何回目に当てたか（0 から）。ヒットストップと揺れは回を重ねるごとに大きくする
