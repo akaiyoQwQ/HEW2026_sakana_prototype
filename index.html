@@ -2319,6 +2319,12 @@ const CONFIG = {
   BOSS_EXPLOSION_SIZE: 1.0,     // 倍。爆発の枠の一辺が、サメの全長の何倍か
   BOSS_EXPLOSION_OFFSET: vec2(0, 0), // px。サメの中心からのずれ
   BOSS_EXPLOSION_ALPHA: 1.0,    // 濃さ
+  // サメを倒した時のカメラ（v177）。倒した瞬間から、サメがいた所へ寄ってアップにし、画面が止まる間（BOSS3_DEATH_HITSTOP）は寄ったまま、そのあとカジキへ戻る。
+  // 寄ったままでいる長さは、別の数字で持たずに BOSS3_DEATH_HITSTOP をそのまま使う（片方だけ変えて、ずれるのを防ぐ）
+  BOSS_DEFEAT_CAM_ZOOM: 1.0,    // 倍。寄った時の引き具合。1.0 で引きなし。小さいほどアップ
+  BOSS_DEFEAT_CAM_IN_TIME: 0.25, // 秒。寄りきるまでの時間
+  BOSS_DEFEAT_CAM_OUT_TIME: 0.5, // 秒。止まる間が終わってから、カジキへ戻るのにかける時間
+  BOSS_DEFEAT_CAM_OFFSET: vec2(0, 0), // px。寄る先を、サメの中心からずらす量
   // ===== カジキの角の当たり判定 =====
   // 角は頭の先にしかないので、角が触れた＝正面から当たった、として扱う。角では被弾しない。壁はすり抜ける
   PLAYER_BILL_ENABLED: true,    // false なら角の当たり判定なし（体の丸だけ）
@@ -4826,6 +4832,7 @@ function createGame() {
     state.timeBonus = 0;       // クリアした時に入ったタイムボーナスの点（試作17）
     state.special = newSpecial(); // 必殺技（試作22）。ステージごとに空から始める
     state.chord = newChord();  // 左右同時押しを見るための、ボタンを押した時刻（試作22）
+    state.defeatCam = null;    // サメを倒した時のカメラの寄り（v177）。{ at: 倒した実時間, target: 寄る先, shadow: いつもの追い方を続けている影のカメラ, zoom: 影のカメラの引き具合 }。寄っていない時は null
     state.chaseExplosion = null; // サメを倒した時の爆発（v175）。{ pos: 出す場所, size: 枠の一辺, at: 出した実時間 }。出していない時は null
     state.chaseMissed = 0;     // サメを追うステージで、倒さないまま後ろへ通り過ぎた魚の数（試作13）。撃破の分母に使う
     state.bubbleDist = 0;      // 前の泡を出してから泳いだ距離
@@ -7585,6 +7592,13 @@ function createGame() {
       }
       // 爆発の絵を、サメがいた場所に出す（v175）。大きさは、サメの全長（c.r × 2）の BOSS_EXPLOSION_SIZE 倍
       state.chaseExplosion = { pos: vec2(c.pos.x, c.pos.y), size: c.r * 2 * CONFIG.BOSS_EXPLOSION_SIZE, at: state.realTime };
+      // カメラを、サメがいた所へ寄せ始める（v177）。影のカメラは、今のカメラの位置と引き具合から、いつもの追い方を続ける
+      state.defeatCam = {
+        at: state.realTime,
+        target: vec2(c.pos.x + CONFIG.BOSS_DEFEAT_CAM_OFFSET.x, c.pos.y + CONFIG.BOSS_DEFEAT_CAM_OFFSET.y),
+        shadow: vec2(state.camera.x, state.camera.y),
+        zoom: state.zoom,
+      };
       state.goalBrokenAt = state.realTime;
       state.timeStopped = true;
       state.clearTime = state.gameTime;
@@ -10321,8 +10335,44 @@ function createGame() {
     // 3k^2 - 2k^3 で、動き出しと止まり際をゆるやかに
     const shiftEase = state.resultShift * state.resultShift * (3 - 2 * state.resultShift);
     targetY -= shiftEase * (CONFIG.RESULT_CAMERA_FISH_Y - 0.5) * state.viewSize.y;
-    cameraFollowStep(state.camera, targetX, targetY, follow, realDt);
+    // サメを倒した時の寄り（v177）の間は、いつもの追い方を「影のカメラ」で続けておき、映すカメラはその影と寄る先の間に置く。
+    // こうすると、戻る時に、その時々のいつものカメラの位置へなめらかにつながる
+    const dc = state.defeatCam;
+    if (dc === null) {
+      cameraFollowStep(state.camera, targetX, targetY, follow, realDt);
+      updateZoom(realDt);
+      return;
+    }
+    cameraFollowStep(dc.shadow, targetX, targetY, follow, realDt);
+    state.zoom = dc.zoom;
     updateZoom(realDt);
+    dc.zoom = state.zoom;
+    const weight = defeatCamWeight(state.realTime - dc.at);
+    if (weight < 0) {
+      // 戻りきった。影のカメラをそのまま映すカメラにして、寄りを終える
+      state.camera = vec2(dc.shadow.x, dc.shadow.y);
+      state.defeatCam = null;
+      return;
+    }
+    state.camera = vec2(dc.shadow.x + (dc.target.x - dc.shadow.x) * weight, dc.shadow.y + (dc.target.y - dc.shadow.y) * weight);
+    state.zoom = dc.zoom + (CONFIG.BOSS_DEFEAT_CAM_ZOOM - dc.zoom) * weight;
+  }
+
+  // サメを倒してから t 秒の時に、カメラをどれだけ寄せるか（0 ＝ いつものカメラ、1 ＝ 寄りきり）。戻りきった後は -1。
+  // 寄る：0 → BOSS_DEFEAT_CAM_IN_TIME。寄ったまま：画面が止まる間（BOSS3_DEATH_HITSTOP）の終わりまで。戻る：そこから BOSS_DEFEAT_CAM_OUT_TIME。
+  // 動き出しと止まり際は 3k^2 - 2k^3 でゆるやかにする
+  function defeatCamWeight(t) {
+    const hold = CONFIG.BOSS3_DEATH_HITSTOP;
+    let k = 1;
+    if (t < CONFIG.BOSS_DEFEAT_CAM_IN_TIME) {
+      k = t / CONFIG.BOSS_DEFEAT_CAM_IN_TIME;
+    } else if (t >= hold + CONFIG.BOSS_DEFEAT_CAM_OUT_TIME) {
+      return -1;
+    } else if (t >= hold) {
+      k = 1 - (t - hold) / CONFIG.BOSS_DEFEAT_CAM_OUT_TIME;
+    }
+    k = clamp(k, 0, 1);
+    return k * k * (3 - 2 * k);
   }
 
   // ドリフトをためている間に、カメラを魚からどれだけずらすか（v150）。ためていない時と、狙う先がない時は null。
