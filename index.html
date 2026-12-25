@@ -80,6 +80,8 @@
     --crab-belly: #d9b48f;  /* カブトガニの裏側（腹） */
     --crab-bite: #e0303a;   /* 食べた瞬間に光らせる色 */
     --jelly: #f29cc8;       /* クラゲ */
+    --jelly-rim: #fad7eb;   /* 丸いクラゲ（v180）のふちの線 */
+    --jelly-mark: #fff0f8;  /* 丸いクラゲ（v180）の U字の印 */
     --bottle: #6fbf73;      /* ゴミのビン */
     --bag: #f4f4f4;         /* ゴミのビニール袋 */
     --current: #c9efff;     /* 海流の帯 */
@@ -2114,6 +2116,20 @@ const CONFIG = {
   JELLY_PUSH_REST_SPEED: 30,    // px/秒。押された勢いがこれより遅くなったら「止まった」として、元の場所へ戻り始める
   JELLY_RETURN_SPEED: 150,      // px/秒。元の場所へ戻る速さ
   JELLY_ALPHA: 0.85,            // クラゲの濃さ
+  // 丸いクラゲ（v180）。ステージ5の、大きさ（JELLY_SIZES）が決まっているクラゲの見た目。どりゃどりゃさんの設計図の絵（丸いかたまりに、U字の印が3つ）に合わせた。
+  // 絵の丸は、当たり判定の丸とぴったり同じ大きさ。割合は、どれもクラゲの半径に対するもの
+  JELLY_ROUND_ALPHA: 0.6,       // 0〜1。体の濃さ（1 で透けない）
+  JELLY_ROUND_RIM: 0.06,        // 割合。ふちの線の太さ
+  JELLY_ROUND_MARK_COUNT: 3,    // 個。U字の印の数（中心のまわりに同じ間隔で並べる）
+  JELLY_ROUND_MARK_DIST: 0.42,  // 割合。印を中心からどれだけ離すか
+  JELLY_ROUND_MARK_SIZE: 0.17,  // 割合。印（弧）の半径
+  JELLY_ROUND_MARK_WIDTH: 0.07, // 割合。印の線の太さ
+  JELLY_ROUND_MARK_OPEN_DEG: 120, // 度。U字の開いている角度。開いた口は中心を向く。大きいほど浅い弧になる
+  JELLY_ROUND_TURN_SEED: vec2(0.013, 0.021), // 印の向きを、置いた場所（x, y）から決める時に掛ける数。クラゲごとに向きをバラバラにするため（遊ぶたびには変わらない）
+  // ぷるん（v180）。カジキがぶつかって跳ね返った瞬間だけ、ぶつかった向きにつぶれて、ゆれながら元の丸へ戻る。当たり判定は丸のまま
+  JELLY_WOBBLE_TIME: 0.5,       // 秒。ぷるんが続く時間
+  JELLY_WOBBLE_SQUASH: 0.18,    // 割合。ぶつかった瞬間のつぶれ具合（ぶつかった向きの半径がこの割合だけ縮む）
+  JELLY_WOBBLE_COUNT: 2.5,      // 回。元へ戻るまでにゆれる回数
   BOTTLE_RADIUS: 45,            // px。ビンの大きさ
   BAG_RADIUS: 60,               // px。袋の大きさ
   BAG_DRIFT_SPEED: 60,          // px/秒。袋が左へ流れてくる速さ
@@ -6612,11 +6628,14 @@ function createGame() {
       jellies: list('jellies').map(function (p, i) {
         // push はぶつかって押された勢い、off は元の場所（home）からのずれ（v103）
         // r は当たりの半径（v179）。ステージのデータに大きさがあればそれ、なければ JELLY_RADIUS
+        // round（v180）：大きさが決まっているクラゲは、丸い見た目で描く。wobbleAge はぷるんが始まってからの秒（していない時は -1）、wobbleDir はぶつかった向き
         let r = CONFIG.JELLY_RADIUS;
+        let round = false;
         if (p.r !== undefined) {
           r = p.r;
+          round = true;
         }
-        return { home: vec2(p.x, p.y), pos: vec2(p.x, p.y), r: r, phase: i * CONFIG.JELLY_PHASE_STEP, cooldown: 0, push: vec2(0, 0), off: vec2(0, 0) };
+        return { home: vec2(p.x, p.y), pos: vec2(p.x, p.y), r: r, round: round, wobbleAge: -1, wobbleDir: vec2(1, 0), phase: i * CONFIG.JELLY_PHASE_STEP, cooldown: 0, push: vec2(0, 0), off: vec2(0, 0) };
       }),
       bottles: list('bottles').map(function (p) {
         return { pos: vec2(p.x, p.y), alive: true };
@@ -7093,6 +7112,13 @@ function createGame() {
       if (j.cooldown > 0) {
         j.cooldown -= dt;
       }
+      // ぷるん（v180）を進める。終わったら止める
+      if (j.wobbleAge >= 0) {
+        j.wobbleAge += dt;
+        if (j.wobbleAge >= CONFIG.JELLY_WOBBLE_TIME) {
+          j.wobbleAge = -1;
+        }
+      }
       if (isPiercing() && dist(j.pos, fish.pos) <= j.r + CONFIG.FISH_RADIUS) {
         // 貫ける状態（v136）：跳ね返されずに、壊して撃破に数える
         j.dead = true;
@@ -7117,6 +7143,9 @@ function createGame() {
         j.cooldown = CONFIG.TRAP_HIT_COOLDOWN;
         fish.flash = CONFIG.FLASH_DURATION;
         state.stats.trapHits++;
+        // ぷるん（v180）を始める。ぶつかった向き（クラゲの中心からカジキへ）につぶす
+        j.wobbleAge = 0;
+        j.wobbleDir = vec2(nx, ny);
       }
       pushFishOutOfCircle(j.pos, j.r);
     }
@@ -11120,6 +11149,8 @@ function createRenderer(game, canvas) {
     crabBelly: token('--crab-belly'),
     crabBite: token('--crab-bite'),
     jelly: token('--jelly'),
+    jellyRim: token('--jelly-rim'),
+    jellyMark: token('--jelly-mark'),
     bottle: token('--bottle'),
     bag: token('--bag'),
     current: token('--current'),
@@ -11291,6 +11322,56 @@ function createRenderer(game, canvas) {
   loadSprite(ASSET_DATA.bossExplosion, function (img) {
     sprites.bossExplosion = img;
   });
+
+  // 丸いクラゲ（v180）。丸い体・ふちの線・U字の印を描く。ぷるんの間は、ぶつかった向きに縮めて、直角の向きに同じだけふくらませる
+  function drawRoundJelly(j) {
+    const r = j.r;
+    // つぶれ具合。ぶつかった瞬間が一番大きく、時間とともに弱まりながら、縮む・ふくらむを JELLY_WOBBLE_COUNT 回くり返す
+    let squash = 0;
+    if (j.wobbleAge >= 0) {
+      const k = j.wobbleAge / CONFIG.JELLY_WOBBLE_TIME;
+      squash = CONFIG.JELLY_WOBBLE_SQUASH * (1 - k) * Math.cos(k * CONFIG.JELLY_WOBBLE_COUNT * TAU);
+    }
+    const wobbleAngle = Math.atan2(j.wobbleDir.y, j.wobbleDir.x);
+    // 印の向き。置いた場所から決める（クラゲごとにバラバラで、遊ぶたびには変わらない）
+    const turn = j.home.x * CONFIG.JELLY_ROUND_TURN_SEED.x + j.home.y * CONFIG.JELLY_ROUND_TURN_SEED.y;
+    ctx.save();
+    ctx.translate(j.pos.x, j.pos.y);
+    // ぶつかった向きを横軸にして伸び縮みさせ、向きを戻す（絵そのものは回さない）
+    ctx.rotate(wobbleAngle);
+    ctx.scale(1 - squash, 1 + squash);
+    ctx.rotate(-wobbleAngle);
+    // 体
+    ctx.globalAlpha = CONFIG.JELLY_ROUND_ALPHA;
+    ctx.fillStyle = colors.jelly;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // ふちの線。線の外側が当たり判定の丸にそろうように、半径を線の太さの半分だけ内側にする
+    const rim = r * CONFIG.JELLY_ROUND_RIM;
+    ctx.strokeStyle = colors.jellyRim;
+    ctx.lineWidth = rim;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - rim / 2, 0, TAU);
+    ctx.stroke();
+    // U字の印。中心のまわりに同じ間隔で並べ、開いた口を中心へ向ける
+    const open = CONFIG.JELLY_ROUND_MARK_OPEN_DEG * SKETCH_DEG;
+    ctx.strokeStyle = colors.jellyMark;
+    ctx.lineWidth = r * CONFIG.JELLY_ROUND_MARK_WIDTH;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < CONFIG.JELLY_ROUND_MARK_COUNT; i++) {
+      const a = turn + i * TAU / CONFIG.JELLY_ROUND_MARK_COUNT;
+      const mx = Math.cos(a) * r * CONFIG.JELLY_ROUND_MARK_DIST;
+      const my = Math.sin(a) * r * CONFIG.JELLY_ROUND_MARK_DIST;
+      // 中心の向き（a + 180度）を口の真ん中にして、口の両端から外側をぐるっと回る弧を描く
+      const toCenter = a + Math.PI;
+      ctx.beginPath();
+      ctx.arc(mx, my, r * CONFIG.JELLY_ROUND_MARK_SIZE, toCenter + open / 2, toCenter - open / 2 + TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // サメを倒した時の爆発（v175）。出してからの実時間で今のコマを決めて、シートのそのコマだけを切り出して描く。最後のコマまで流れたら何も描かない
   function drawBossExplosion(state) {
@@ -14483,6 +14564,11 @@ function createRenderer(game, canvas) {
     }
     // クラゲ：半円の傘と、揺れる足
     for (const j of g.jellies) {
+      // 大きさが決まっているクラゲ（ステージ5）は、丸い見た目で描く（v180）
+      if (j.round) {
+        drawRoundJelly(j);
+        continue;
+      }
       const r = j.r;
       // 足の太さと揺れ幅は、今までの大きさ（JELLY_RADIUS）の時の値に、大きさの比を掛ける（v179。大きいクラゲでも同じ見た目の比になるように）
       const jellyScale = r / CONFIG.JELLY_RADIUS;
