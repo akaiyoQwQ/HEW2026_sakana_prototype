@@ -4433,6 +4433,24 @@ const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 
 // 回転の長さ（秒）。kind が 'drift'（ドリフトを離した時の回転）なら DRIFT_SPIN_DURATION、それ以外は SPIN_DURATION（v149）
+// そのステージと設定で、回転（'spin'）・ドリフト（'drift'）を使えるか。ゲームの中（abilityOn）と、指で遊ぶ時のボタン（touchAbility）の両方がこれを使う
+// （v190 で1か所にまとめた。前は同じ決まりが2か所に書いてあった）。
+// 設定で切っている時は使えない。設定が ON でも、ステージの abilities で false になっていれば使えない。
+// ただし、魚硬質化（v190）が ON の間は、雑魚を回転でしか倒せないので、ステージが回転を禁止していても回転だけは使える
+function stageAbilityOn(stage, name) {
+  if (!SETTINGS[name]) {
+    return false;
+  }
+  if (name === 'spin' && SETTINGS.hardFish) {
+    return true;
+  }
+  const ab = stage.abilities;
+  if (ab && ab[name] === false) {
+    return false;
+  }
+  return true;
+}
+
 function spinDurationOf(kind) {
   let time = CONFIG.SPIN_DURATION;
   if (kind === 'drift') {
@@ -6478,14 +6496,7 @@ function createGame() {
   // 回転アタック（'spin'）・ドリフト（'drift'）を今使えるか。設定で切っていないことと、
   // ステージの abilities（v106）で使えないことになっていないことの両方
   function abilityOn(name) {
-    if (!SETTINGS[name]) {
-      return false;
-    }
-    const ab = currentStage().abilities;
-    if (ab && ab[name] === false) {
-      return false;
-    }
-    return true;
+    return stageAbilityOn(currentStage(), name);
   }
 
   // ---------- ドリフト ----------
@@ -19040,14 +19051,7 @@ function start() {
   }
   // 今のステージと設定で、回転（'spin'）・ドリフト（'drift'）を使えるか（ゲームの中の abilityOn と同じ決め方）
   function touchAbility(name) {
-    if (!SETTINGS[name]) {
-      return false;
-    }
-    const ab = game.currentStage().abilities;
-    if (ab && ab[name] === false) {
-      return false;
-    }
-    return true;
+    return stageAbilityOn(game.currentStage(), name);
   }
   // ボタンを出すか。「指で遊ぶ」を選んでいて（v116）、ゲームの画面で（メニューとステージセレクトの間は出さない）、使える時だけ
   function updateTouchButtons(s) {
