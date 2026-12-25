@@ -749,7 +749,7 @@
           <div class="name">音</div><button class="toggle" id="setSound" type="button">ON</button>
           <div class="name">貫通モード</div><button class="toggle" id="setPierce" type="button">OFF</button>
           <div class="name">魚硬質化</div><button class="toggle" id="setHardFish" type="button">OFF</button>
-          <div class="name">回転の加減速</div><button class="toggle" id="setHardSpinSpeed" type="button">ON</button>
+          <div class="name">回転の加減速</div><button class="toggle" id="setHardSpinSpeed" type="button">OFF</button>
           <div class="name">制限時間</div><button class="toggle" id="setTimeLimit" type="button">ON</button>
           <div class="name">入力の上限</div><button class="toggle" id="setInputCap" type="button">OFF</button>
           <div class="name">上限の値</div>
@@ -2316,7 +2316,10 @@ const CONFIG = {
   // 当てた時は、元より遅くなる部分が帳消しになる（メリット。v191）。さらに、当てた瞬間から次の回転を出せる（回転の途中でも出し直せて、終わった後の待ち時間 SPIN_COOLDOWN もない。v192）。
   // 回転で雑魚を倒した時に積む速さは HARD_SPIN_KILL_BONUS（v192）。岩やボスに当てた時は、ふだんと同じ。
   HARD_FISH_DEFAULT_ON: false,  // メニューの「魚硬質化」の最初の値
-  HARD_SPIN_SPEED_DEFAULT_ON: true, // メニューの「回転の加減速」の最初の値（v193）。OFF にすると、魚硬質化の間も、回転を出した時の加速（HARD_SPIN_BOOST）と減速（HARD_SPIN_END_SLOW）がなくなる
+  HARD_SPIN_SPEED_DEFAULT_ON: false, // メニューの「回転の加減速」の最初の値（v193）。v194 で true → false：魚硬質化と関係なく効くようにしたので、ON のままだと、ふつうのゲームの回転まで変わってしまうため
+  // 「回転の加減速」が ON の間は、魚硬質化の ON・OFF に関係なく（v194）、回転を出した時に HARD_SPIN_BOOST・HARD_SPIN_END_SLOW の加速・減速が入る。
+  // 名前に HARD が付いているのは、魚硬質化の一部として作った名残
+  HARD_SPIN_CLEARS_SLOW: true,  // true なら、加速が入る回転を出した瞬間に、被弾の減速を消す（v194）
   HARD_FISH_TINT: '#ff0000',    // 硬い雑魚にかぶせる色（v189 で暗い赤 #74101a → 彩度を上げた明るい赤）
   HARD_FISH_TINT_ALPHA: 0.95,   // 0〜1。かぶせる濃さ（v189 で 0.88 → 0.95）。元の絵の黄色が混ざるほど彩度が下がるので、高くしてある。そのぶん、魚の模様はほぼ見えない
   HARD_SPIN_TIME_RATE: 1.0,     // 倍。回転アタックの長さ（SPIN_DURATION・DRIFT_SPIN_DURATION）にかける（v191 で 0.5 → 1.0。短くして試す時はここを変える）
@@ -2561,7 +2564,7 @@ const SETTINGS = {
   timeLimit: CONFIG.SETTING_TIME_LIMIT_DEFAULT, // 制限時間。ステージを始める時に読む
   pierce: CONFIG.SETTING_PIERCE_DEFAULT, // 貫通モード（v136）。速い時に、ステージの壁以外の物を何でも貫ける
   hardFish: CONFIG.HARD_FISH_DEFAULT_ON, // 試し機能「魚硬質化」（v188）。雑魚が回転アタックでしか倒せなくなり、回転アタックの長さと速さの付き方が変わる
-  hardSpinSpeed: CONFIG.HARD_SPIN_SPEED_DEFAULT_ON, // 魚硬質化の間、回転を出した時に加速・減速するか（v193）。魚硬質化が OFF の時は、どちらでも何も起きない
+  hardSpinSpeed: CONFIG.HARD_SPIN_SPEED_DEFAULT_ON, // 回転を出した時に加速・減速するか（v193）。v194 から、魚硬質化の ON・OFF に関係なく効く
   special: CONFIG.SPECIAL_DEFAULT_ON, // 必殺技「限界突破ダッシュ」を使うか（v178）。右上のボタンで切り替える
   inputCapOn: CONFIG.SETTING_INPUT_CAP_ON_DEFAULT, // 入力の上限を使うか
   inputCap: CONFIG.SETTING_INPUT_CAP_DEFAULT, // 入力の上限の値
@@ -5134,7 +5137,7 @@ function createGame() {
     state.camera = vec2(state.fish.pos.x, state.fish.pos.y);
 
     // 検証用のカウンタ。挙動には影響しない
-    state.stats = { hardSpinHits: 0, hardBumps: 0, pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
+    state.stats = { hardSpinHits: 0, hardBumps: 0, spinSlowClears: 0, pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
     state.lastDamageAngleDeg = -1; // 最後に被弾した時の角度。-1はまだ被弾していない
     state.boostFxTimer = 0;    // 次の回転加速の残像を置くまでの残り時間
   }
@@ -5932,10 +5935,7 @@ function createGame() {
   // v191：この回転で何かに当てた後（hardSpinHit）は、マイナスの部分を 0 にする。当てれば元の速さを下回らず、外した時だけ遅くなる
   function hardSpinDelta() {
     const fish = state.fish;
-    if (!SETTINGS.hardFish) {
-      return 0;
-    }
-    // メニューの「回転の加減速」が OFF なら、足さない（v193）
+    // メニューの「回転の加減速」が OFF なら、足さない（v193）。v194 から、魚硬質化の ON・OFF とは関係なく、このボタンだけで決まる
     if (!SETTINGS.hardSpinSpeed) {
       return 0;
     }
@@ -5954,7 +5954,11 @@ function createGame() {
   // v188〜v190 は、当てた瞬間の加速ぶんを残していたが、速くなりすぎたのでやめた。当てた時の加速は、前からある SPIN_BONUS_PER_HIT だけ
   function markHardSpinHit() {
     const fish = state.fish;
-    if (!SETTINGS.hardFish || fish.spinTimer <= 0 || fish.hardSpinHit) {
+    // 印を使うのは、魚硬質化（当てたら出し直せる）か、回転の加減速（当てたら減速が帳消し）。どちらも OFF なら付けない（v194）
+    if (!SETTINGS.hardFish && !SETTINGS.hardSpinSpeed) {
+      return;
+    }
+    if (fish.spinTimer <= 0 || fish.hardSpinHit) {
       return;
     }
     if (state.hardSpinMarkOff) {
@@ -5963,8 +5967,10 @@ function createGame() {
     }
     fish.hardSpinHit = true;
     state.stats.hardSpinHits++;
-    // 当てた瞬間から出し直せるので、準備完了の合図（しぼむ輪と光）を出す（v193）
-    fish.spinReadyAt = state.realTime;
+    // 魚硬質化の間は、当てた瞬間から出し直せるので、準備完了の合図（しぼむ輪と光）を出す（v193）
+    if (SETTINGS.hardFish) {
+      fish.spinReadyAt = state.realTime;
+    }
   }
 
   // ---------- 速度 ----------
@@ -6518,6 +6524,13 @@ function createGame() {
     fish.spinKind = kind;
     // 魚硬質化（v191）：新しい回転は、まだ当てていない所から始める
     fish.hardSpinHit = false;
+    // 回転の加減速（v194）：加速が入る回転を出した瞬間に、被弾の減速（速さが TRAP_SLOW_RATE 倍の状態）を消す。減速の間の点滅も止める。
+    // 袋の減速（bagged）と、突石のダメージで失った速さは、戻さない
+    if (SETTINGS.hardSpinSpeed && CONFIG.HARD_SPIN_CLEARS_SLOW && fish.slowTimer > 0) {
+      fish.slowTimer = 0;
+      fish.blink = 0;
+      state.stats.spinSlowClears++;
+    }
     state.stats.spins++;
   }
 
@@ -18622,7 +18635,7 @@ function start() {
   const setTimeLimit = document.getElementById('setTimeLimit');
   const setPierce = document.getElementById('setPierce');
   const setHardFish = document.getElementById('setHardFish'); // 試し機能「魚硬質化」のあり・なし（v188）
-  const setHardSpinSpeed = document.getElementById('setHardSpinSpeed'); // 魚硬質化の中の、回転を出した時の加速・減速のあり・なし（v193）
+  const setHardSpinSpeed = document.getElementById('setHardSpinSpeed'); // 回転を出した時の加速・減速のあり・なし（v193）。v194 から、魚硬質化と関係なく効く
   const setInputCap = document.getElementById('setInputCap');
   const capRow = document.getElementById('capRow');
   const capRange = document.getElementById('capRange');
