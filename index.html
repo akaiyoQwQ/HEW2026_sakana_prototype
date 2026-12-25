@@ -71,6 +71,7 @@
     --bolt: #ff3030;        /* 倒した時の電撃の外側の光。赤。芯は白 */
     --flash: #ffffff;       /* ヒットフラッシュ */
     --cursor-outline: #062448; /* マウスの位置の輪の外側のふち。明るい水の上でも輪が見えるように */
+    --spin-ready: #ffe14a; /* 回転アタックの準備完了（v193）。しぼむ輪と、カジキの一瞬の光 */
     --drift-charge: #ffc61a; /* ドリフトのチャージ中に吸い込まれる線。黄色 */
     --shard: #fff3a8;       /* 敵を貫いた時に散って、カジキへ吸い込まれる光の三角形（試作8） */
     --drift-spin: #ffe14a;  /* ドリフト解放の回転アタック（らせん・ドリルの帯）。通常の回転の白と見分ける黄色 */
@@ -748,6 +749,7 @@
           <div class="name">音</div><button class="toggle" id="setSound" type="button">ON</button>
           <div class="name">貫通モード</div><button class="toggle" id="setPierce" type="button">OFF</button>
           <div class="name">魚硬質化</div><button class="toggle" id="setHardFish" type="button">OFF</button>
+          <div class="name">回転の加減速</div><button class="toggle" id="setHardSpinSpeed" type="button">ON</button>
           <div class="name">制限時間</div><button class="toggle" id="setTimeLimit" type="button">ON</button>
           <div class="name">入力の上限</div><button class="toggle" id="setInputCap" type="button">OFF</button>
           <div class="name">上限の値</div>
@@ -2314,12 +2316,27 @@ const CONFIG = {
   // 当てた時は、元より遅くなる部分が帳消しになる（メリット。v191）。さらに、当てた瞬間から次の回転を出せる（回転の途中でも出し直せて、終わった後の待ち時間 SPIN_COOLDOWN もない。v192）。
   // 回転で雑魚を倒した時に積む速さは HARD_SPIN_KILL_BONUS（v192）。岩やボスに当てた時は、ふだんと同じ。
   HARD_FISH_DEFAULT_ON: false,  // メニューの「魚硬質化」の最初の値
+  HARD_SPIN_SPEED_DEFAULT_ON: true, // メニューの「回転の加減速」の最初の値（v193）。OFF にすると、魚硬質化の間も、回転を出した時の加速（HARD_SPIN_BOOST）と減速（HARD_SPIN_END_SLOW）がなくなる
   HARD_FISH_TINT: '#ff0000',    // 硬い雑魚にかぶせる色（v189 で暗い赤 #74101a → 彩度を上げた明るい赤）
   HARD_FISH_TINT_ALPHA: 0.95,   // 0〜1。かぶせる濃さ（v189 で 0.88 → 0.95）。元の絵の黄色が混ざるほど彩度が下がるので、高くしてある。そのぶん、魚の模様はほぼ見えない
   HARD_SPIN_TIME_RATE: 1.0,     // 倍。回転アタックの長さ（SPIN_DURATION・DRIFT_SPIN_DURATION）にかける（v191 で 0.5 → 1.0。短くして試す時はここを変える）
   HARD_SPIN_BOOST: 500,         // px/秒。回転アタックを出した瞬間に足す速さ
   HARD_SPIN_END_SLOW: 150,      // px/秒。回転アタックが終わる瞬間に、元の速さより遅くなる量
   HARD_SPIN_KILL_BONUS: 50,     // px/秒。回転アタックで雑魚を1体倒すごとに積む速さ（v192）。ふだんの SPIN_BONUS_PER_HIT（65）の代わりに使う。最初の値は、ふつうの体当たりで倒した時（NORMAL_KILL_BONUS）と同じ
+  // ===== 回転アタックの準備の見せ方（v193）。魚硬質化の ON・OFF に関係なく、いつでも出す =====
+  // 待ち時間（回転が終わった後の SPIN_COOLDOWN）の間は、カジキが薄い黒に点滅する。
+  // 次が出せるようになった瞬間に、黄色い輪がカジキの中心へキュッとしぼみ、しぼみきったらカジキが薄い黄色に一瞬光る。
+  // 魚硬質化で回転を当てた時（その瞬間に出し直せる）も、輪と光を出す。色は --spin-ready
+  SPIN_WAIT_TINT: '#000000',    // 待ち時間の間、カジキにかぶせる色
+  SPIN_WAIT_TINT_ALPHA: 0.35,   // 0〜1。かぶせる濃さ（薄めの黒）
+  SPIN_WAIT_BLINK_PERIOD: 0.1,  // 秒（実時間）。点滅の1周の長さ。前半でかぶせて、後半で外す
+  SPIN_READY_RING_TIME: 0.15,   // 秒（実時間）。輪が出てから、しぼみきるまで
+  SPIN_READY_RING_RADIUS: 140,  // px。輪の出始めの半径（カジキの中心から）
+  SPIN_READY_RING_WIDTH: 6,     // px。輪の線の太さ
+  SPIN_READY_RING_ALPHA: 0.9,   // 0〜1。輪の濃さ
+  SPIN_READY_RING_POWER: 3,     // 輪のしぼみ方。大きいほど、最初はゆっくりで最後に急に縮む（1 で同じ速さ）
+  SPIN_READY_FLASH_TIME: 0.12,  // 秒（実時間）。輪がしぼみきってから、カジキが薄い黄色に光っている長さ（だんだん薄くなる）
+  SPIN_READY_FLASH_ALPHA: 0.6,  // 0〜1。光り始めの濃さ（薄い黄色）
   SPECIAL_DEFAULT_ON: false,    // 右上の「限界突破」のボタンの最初の値（v178）。false で必殺技なし（ゲージは STAGE 1・2 と同じ表示）。true で v177 までと同じ
   PIERCE_SPEED_ON: 1800,        // px/秒。貫ける状態に入る速さ（金色のふちが出る PLAYER_GOLD_SPEED_ON より上）
   PIERCE_SPEED_OFF: 1600,       // px/秒。これを下回ったら点滅を始める
@@ -2544,6 +2561,7 @@ const SETTINGS = {
   timeLimit: CONFIG.SETTING_TIME_LIMIT_DEFAULT, // 制限時間。ステージを始める時に読む
   pierce: CONFIG.SETTING_PIERCE_DEFAULT, // 貫通モード（v136）。速い時に、ステージの壁以外の物を何でも貫ける
   hardFish: CONFIG.HARD_FISH_DEFAULT_ON, // 試し機能「魚硬質化」（v188）。雑魚が回転アタックでしか倒せなくなり、回転アタックの長さと速さの付き方が変わる
+  hardSpinSpeed: CONFIG.HARD_SPIN_SPEED_DEFAULT_ON, // 魚硬質化の間、回転を出した時に加速・減速するか（v193）。魚硬質化が OFF の時は、どちらでも何も起きない
   special: CONFIG.SPECIAL_DEFAULT_ON, // 必殺技「限界突破ダッシュ」を使うか（v178）。右上のボタンで切り替える
   inputCapOn: CONFIG.SETTING_INPUT_CAP_ON_DEFAULT, // 入力の上限を使うか
   inputCap: CONFIG.SETTING_INPUT_CAP_DEFAULT, // 入力の上限の値
@@ -4943,6 +4961,7 @@ function createGame() {
       spinTimer: 0,            // 残り回転時間。0より大きい間は回転アタック中
       spinTotal: CONFIG.SPIN_DURATION, // 今の回転の、始めた時の長さ（v149。種類で違う）。エフェクトのコマ送りに使う
       spinCooldown: 0,         // 次の回転を出せるまでの残り時間
+      spinReadyAt: -1,         // 次の回転を出せるようになった時の実時間（v193）。しぼむ輪と光の演出に使う。まだ一度もなっていなければ -1
       spinKind: 'normal',      // 今の回転の種類。'normal' = クリック / 'drift' = ドリフト解放。見た目の色だけが変わる
       driftHeld: false,        // ドリフトのキーを押しているか
       driftCharge: 0,          // 押し続けた時間。DRIFT_CHARGE_TIME 以上でチャージ完了
@@ -5916,6 +5935,10 @@ function createGame() {
     if (!SETTINGS.hardFish) {
       return 0;
     }
+    // メニューの「回転の加減速」が OFF なら、足さない（v193）
+    if (!SETTINGS.hardSpinSpeed) {
+      return 0;
+    }
     if (fish.spinTimer <= 0 || fish.spinTotal <= 0) {
       return 0;
     }
@@ -5940,6 +5963,8 @@ function createGame() {
     }
     fish.hardSpinHit = true;
     state.stats.hardSpinHits++;
+    // 当てた瞬間から出し直せるので、準備完了の合図（しぼむ輪と光）を出す（v193）
+    fish.spinReadyAt = state.realTime;
   }
 
   // ---------- 速度 ----------
@@ -9098,6 +9123,11 @@ function createGame() {
       }
     } else if (fish.spinCooldown > 0) {
       fish.spinCooldown -= dt;
+      if (fish.spinCooldown <= 0) {
+        // 待ち時間が終わった（v193）。次が出せるようになった合図（しぼむ輪と光）を始める
+        fish.spinCooldown = 0;
+        fish.spinReadyAt = state.realTime;
+      }
     }
     if (fish.invincible > 0) {
       fish.invincible -= dt;
@@ -11291,6 +11321,7 @@ function createRenderer(game, canvas) {
     shard: token('--shard'),
     cursorOutline: token('--cursor-outline'), // 矢印（v163）のふち。カーソルの輪のふちと同じ色
     driftCharge: token('--drift-charge'),
+    spinReady: token('--spin-ready'), // 回転アタックの準備完了の輪と光（v193）
     driftSpin: token('--drift-spin'),
     wall: token('--wall'),
     rockBase: token('--rock-base'),
@@ -11346,6 +11377,8 @@ function createRenderer(game, canvas) {
     fishHit: null,    // 白を HIT_FLASH_STRENGTH の濃さで重ねた絵（当たった時の光）
     fishGhost: null,  // 回転の色一色で塗った絵（回転加速の残像）
     fishGold: null,   // 金色のカジキ（v135。速い時に後ろへ重ねる）。v175：カジキの絵に金色を重ねて作る
+    fishSpinWait: null,  // 一色（SPIN_WAIT_TINT）のカジキ（v193）。回転の待ち時間の間、上から薄く重ねて点滅させる
+    fishSpinReady: null, // 一色（--spin-ready）のカジキ（v193）。回転の準備ができた瞬間に、上から薄く重ねて光らせる
     bossExplosion: null, // サメを倒した時の爆発のシート（v175）
     bg: null,         // 背景の3枚（v135）。奥から順に { img: 絵, mirror: 左右反転した絵 }。3枚とも読み込めたら入る
     zako: null,       // 雑魚（フグ）の絵。コマごとに切り出したものの配列（v127）
@@ -11468,6 +11501,9 @@ function createRenderer(game, canvas) {
     // 金色一色のカジキ（v175）。同じ絵の、絵がある所だけを金色で塗りつぶして作る（形がそろう）。
     // 使い道は2つ：速い時にカジキの後ろへずらして描くふちの光と、貫ける状態の時にカジキの上から重ねる金色のレイヤー（濃さは PLAYER_GOLD_TINT）
     sprites.fishGold = tintedSprite(img, goldColors.sparkle, 1);
+    // 回転アタックの準備の見せ方（v193）。同じ絵を一色で塗りつぶした絵を、カジキの上から薄く重ねる
+    sprites.fishSpinWait = tintedSprite(img, CONFIG.SPIN_WAIT_TINT, 1);
+    sprites.fishSpinReady = tintedSprite(img, colors.spinReady, 1);
   });
   loadSprite(ASSET_DATA.bossExplosion, function (img) {
     sprites.bossExplosion = img;
@@ -12620,6 +12656,62 @@ function createRenderer(game, canvas) {
     ctx.restore();
   }
 
+  // 回転の待ち時間の間、カジキにかぶせる黒の濃さ（v193）。点滅の前半だけ SPIN_WAIT_TINT_ALPHA、後半は 0。
+  // 待ち時間でない時と、説明の図のカジキ（spinCooldown を持たない）は 0
+  function spinWaitAlpha(fish) {
+    if (fish.spinCooldown === undefined || fish.spinCooldown <= 0) {
+      return 0;
+    }
+    const phase = (game.state.realTime % CONFIG.SPIN_WAIT_BLINK_PERIOD) / CONFIG.SPIN_WAIT_BLINK_PERIOD;
+    if (phase >= 0.5) {
+      return 0;
+    }
+    return CONFIG.SPIN_WAIT_TINT_ALPHA;
+  }
+
+  // 準備完了の合図が始まってからの実時間（v193）。まだ一度も始まっていなければ -1
+  function spinReadyAge(fish) {
+    if (fish.spinReadyAt === undefined || fish.spinReadyAt < 0) {
+      return -1;
+    }
+    return game.state.realTime - fish.spinReadyAt;
+  }
+
+  // 準備完了の瞬間の、カジキの黄色い光の濃さ（v193）。輪がしぼみきった時（SPIN_READY_RING_TIME）に一番濃く、SPIN_READY_FLASH_TIME かけて消える
+  function spinReadyFlashAlpha(fish) {
+    const age = spinReadyAge(fish);
+    if (age < 0) {
+      return 0;
+    }
+    const t = age - CONFIG.SPIN_READY_RING_TIME;
+    if (t < 0 || t >= CONFIG.SPIN_READY_FLASH_TIME) {
+      return 0;
+    }
+    return CONFIG.SPIN_READY_FLASH_ALPHA * (1 - t / CONFIG.SPIN_READY_FLASH_TIME);
+  }
+
+  // 準備完了の瞬間の、しぼむ黄色い輪（v193）。カジキの中心を囲んで出て、SPIN_READY_RING_TIME かけて中心まで縮む。
+  // 縮み方は 1 − (進み具合)^SPIN_READY_RING_POWER。最初はゆっくりで、最後に一気に縮む（キュッ）
+  function drawSpinReadyRing(state) {
+    const fish = state.fish;
+    const age = spinReadyAge(fish);
+    if (age < 0 || age >= CONFIG.SPIN_READY_RING_TIME) {
+      return;
+    }
+    const p = age / CONFIG.SPIN_READY_RING_TIME;
+    const radius = CONFIG.SPIN_READY_RING_RADIUS * (1 - Math.pow(p, CONFIG.SPIN_READY_RING_POWER));
+    if (radius <= 0) {
+      return;
+    }
+    ctx.globalAlpha = CONFIG.SPIN_READY_RING_ALPHA;
+    ctx.strokeStyle = colors.spinReady;
+    ctx.lineWidth = CONFIG.SPIN_READY_RING_WIDTH;
+    ctx.beginPath();
+    ctx.arc(fish.pos.x, fish.pos.y, radius, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   function drawFish(fish, white) {
     const r = CONFIG.FISH_RADIUS;
     {
@@ -12687,6 +12779,21 @@ function createRenderer(game, canvas) {
     if (pierceGold && !white && !isHit && sprites.fishGold !== null) {
       ctx.globalAlpha = ctx.globalAlpha * CONFIG.PLAYER_GOLD_TINT;
       drawFishSprite(sprites.fishGold);
+    }
+    // 回転アタックの準備の見せ方（v193）。白い点滅と、当たった時の光の間は重ねない（そちらを優先して見せる）
+    if (!white && !isHit) {
+      const base = ctx.globalAlpha;
+      const waitAlpha = spinWaitAlpha(fish);
+      if (waitAlpha > 0 && sprites.fishSpinWait !== null) {
+        ctx.globalAlpha = base * waitAlpha;
+        drawFishSprite(sprites.fishSpinWait);
+      }
+      const flashAlpha = spinReadyFlashAlpha(fish);
+      if (flashAlpha > 0 && sprites.fishSpinReady !== null) {
+        ctx.globalAlpha = base * flashAlpha;
+        drawFishSprite(sprites.fishSpinReady);
+      }
+      ctx.globalAlpha = base;
     }
     ctx.restore();
   }
@@ -14440,6 +14547,7 @@ function createRenderer(game, canvas) {
     beginWorld(mainCtx, scale);
     drawAimArrow(state);
     drawDriftGauge(state);
+    drawSpinReadyRing(state);
     // 光の三角形（試作8）。敵やエフェクトに隠れないよう、一番手前に描く
     drawShards(state);
     beginScreen(mainCtx);
@@ -18514,6 +18622,7 @@ function start() {
   const setTimeLimit = document.getElementById('setTimeLimit');
   const setPierce = document.getElementById('setPierce');
   const setHardFish = document.getElementById('setHardFish'); // 試し機能「魚硬質化」のあり・なし（v188）
+  const setHardSpinSpeed = document.getElementById('setHardSpinSpeed'); // 魚硬質化の中の、回転を出した時の加速・減速のあり・なし（v193）
   const setInputCap = document.getElementById('setInputCap');
   const capRow = document.getElementById('capRow');
   const capRange = document.getElementById('capRange');
@@ -18551,6 +18660,7 @@ function start() {
     showToggle(setTimeLimit, SETTINGS.timeLimit, '');
     showToggle(setPierce, SETTINGS.pierce, '');
     showToggle(setHardFish, SETTINGS.hardFish, '');
+    showToggle(setHardSpinSpeed, SETTINGS.hardSpinSpeed, '');
     showToggle(setInputCap, SETTINGS.inputCapOn, '');
     showToggle(hudSpinToggle, SETTINGS.spin, '回転 ');
     showToggle(hudDriftToggle, SETTINGS.drift, 'ドリフト ');
@@ -18605,6 +18715,7 @@ function start() {
   onToggle(setTimeLimit, function () { SETTINGS.timeLimit = !SETTINGS.timeLimit; });
   onToggle(setPierce, function () { SETTINGS.pierce = !SETTINGS.pierce; });
   onToggle(setHardFish, function () { SETTINGS.hardFish = !SETTINGS.hardFish; });
+  onToggle(setHardSpinSpeed, function () { SETTINGS.hardSpinSpeed = !SETTINGS.hardSpinSpeed; });
   onToggle(setInputCap, function () { SETTINGS.inputCapOn = !SETTINGS.inputCapOn; });
   onToggle(hudSpinToggle, function () { SETTINGS.spin = !SETTINGS.spin; });
   onToggle(hudDriftToggle, function () { SETTINGS.drift = !SETTINGS.drift; });
