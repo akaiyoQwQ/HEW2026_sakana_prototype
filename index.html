@@ -2311,13 +2311,15 @@ const CONFIG = {
   // 雑魚：暗い赤色になり、回転アタック中に当たった時だけ倒せる。回転していない時は、正面や角で当たっても、横から当たった時と同じく減速してすり抜ける。
   // 回転アタック：出した瞬間に HARD_SPIN_BOOST だけ速くなり、終わりへ向けてまっすぐ減る。
   // 外した時は、そのまま元より遅くなって、終わる瞬間は HARD_SPIN_END_SLOW だけ遅い（デメリット）。終わると元の速さに戻る。
-  // 当てた時は、元より遅くなる部分が帳消しになる（メリット。v191）。当てた時の加速は、前からある SPIN_BONUS_PER_HIT だけ。
+  // 当てた時は、元より遅くなる部分が帳消しになる（メリット。v191）。さらに、当てた瞬間から次の回転を出せる（回転の途中でも出し直せて、終わった後の待ち時間 SPIN_COOLDOWN もない。v192）。
+  // 回転で雑魚を倒した時に積む速さは HARD_SPIN_KILL_BONUS（v192）。岩やボスに当てた時は、ふだんと同じ。
   HARD_FISH_DEFAULT_ON: false,  // メニューの「魚硬質化」の最初の値
   HARD_FISH_TINT: '#ff0000',    // 硬い雑魚にかぶせる色（v189 で暗い赤 #74101a → 彩度を上げた明るい赤）
   HARD_FISH_TINT_ALPHA: 0.95,   // 0〜1。かぶせる濃さ（v189 で 0.88 → 0.95）。元の絵の黄色が混ざるほど彩度が下がるので、高くしてある。そのぶん、魚の模様はほぼ見えない
   HARD_SPIN_TIME_RATE: 1.0,     // 倍。回転アタックの長さ（SPIN_DURATION・DRIFT_SPIN_DURATION）にかける（v191 で 0.5 → 1.0。短くして試す時はここを変える）
   HARD_SPIN_BOOST: 500,         // px/秒。回転アタックを出した瞬間に足す速さ
   HARD_SPIN_END_SLOW: 150,      // px/秒。回転アタックが終わる瞬間に、元の速さより遅くなる量
+  HARD_SPIN_KILL_BONUS: 50,     // px/秒。回転アタックで雑魚を1体倒すごとに積む速さ（v192）。ふだんの SPIN_BONUS_PER_HIT（65）の代わりに使う。最初の値は、ふつうの体当たりで倒した時（NORMAL_KILL_BONUS）と同じ
   SPECIAL_DEFAULT_ON: false,    // 右上の「限界突破」のボタンの最初の値（v178）。false で必殺技なし（ゲージは STAGE 1・2 と同じ表示）。true で v177 までと同じ
   PIERCE_SPEED_ON: 1800,        // px/秒。貫ける状態に入る速さ（金色のふちが出る PLAYER_GOLD_SPEED_ON より上）
   PIERCE_SPEED_OFF: 1600,       // px/秒。これを下回ったら点滅を始める
@@ -5932,6 +5934,10 @@ function createGame() {
     if (!SETTINGS.hardFish || fish.spinTimer <= 0 || fish.hardSpinHit) {
       return;
     }
+    if (state.hardSpinMarkOff) {
+      // 角に刺さっていた雑魚が弾けた時（v192）。刺さった時に数えてあるので、ここでは数えない
+      return;
+    }
     fish.hardSpinHit = true;
     state.stats.hardSpinHits++;
   }
@@ -6467,7 +6473,14 @@ function createGame() {
     }
     if (!force) {
       if (fish.spinTimer > 0) {
-        return;
+        // 回転中は出し直せない。ただし魚硬質化（v192）の間は、今の回転で何かに当てた後なら、途中からでも新しい回転を出せる（当てたごほうび）
+        let canRestart = false;
+        if (SETTINGS.hardFish && fish.hardSpinHit) {
+          canRestart = true;
+        }
+        if (!canRestart) {
+          return;
+        }
       }
       if (fish.spinCooldown > 0) {
         return;
@@ -8409,7 +8422,12 @@ function createGame() {
     grantKillInvincible();
     enemy.flash = CONFIG.FLASH_DURATION;
     if (kind === 'spin') {
-      addBonus('spinBonus', CONFIG.SPIN_BONUS_PER_HIT);
+      // 魚硬質化（v192）の間は、回転で倒した時に積む速さを HARD_SPIN_KILL_BONUS にする
+      let spinKillBonus = CONFIG.SPIN_BONUS_PER_HIT;
+      if (SETTINGS.hardFish) {
+        spinKillBonus = CONFIG.HARD_SPIN_KILL_BONUS;
+      }
+      addBonus('spinBonus', spinKillBonus);
       triggerHitstop('spin');
       // 雑魚を倒した時は絵のエフェクトだけを出す（図形のしぶき・電撃・輪・火花は出さない）
       spawnKillFx(enemy.pos, 'spin');
@@ -8502,7 +8520,11 @@ function createGame() {
         if (enemy.impale.spin) {
           kind = 'spin';
         }
+        // 魚硬質化（v192）：「当てた」印は、刺さった時にもう付けてある。弾ける今は付けない
+        // （付けると、刺さった後に出し直した新しい回転まで「当てた」ことになり、1回の命中で2回出し直せてしまう）
+        state.hardSpinMarkOff = true;
         killEnemy(enemy, kind);
+        state.hardSpinMarkOff = false;
       }
     }
   }
@@ -9069,6 +9091,10 @@ function createGame() {
       if (fish.spinTimer <= 0) {
         fish.spinTimer = 0;
         fish.spinCooldown = CONFIG.SPIN_COOLDOWN;
+        // 魚硬質化（v192）：当てた回転は、終わった後の待ち時間もなし。外した回転だけ、いつもどおり待つ
+        if (SETTINGS.hardFish && fish.hardSpinHit) {
+          fish.spinCooldown = 0;
+        }
       }
     } else if (fish.spinCooldown > 0) {
       fish.spinCooldown -= dt;
