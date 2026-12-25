@@ -2313,8 +2313,8 @@ const CONFIG = {
   // 終わる瞬間は元より HARD_SPIN_END_SLOW だけ遅い。終わると元の速さに戻る。
   // 回転で何かに当てたら、その瞬間に乗っていた加速ぶんを「回転で積んだ速さ」（spinBonus）へ移して残す（SPIN_BONUS_HOLD_TIME 保ち、SPIN_BONUS_DECAY_TIME で消える）。
   HARD_FISH_DEFAULT_ON: false,  // メニューの「魚硬質化」の最初の値
-  HARD_FISH_TINT: '#74101a',    // 硬い雑魚にかぶせる色（暗い赤）
-  HARD_FISH_TINT_ALPHA: 0.88,   // 0〜1。かぶせる濃さ。1 で絵の模様が見えなくなる（0.7 だと元の黄色が勝って、オレンジ色に見えた）
+  HARD_FISH_TINT: '#ff0000',    // 硬い雑魚にかぶせる色（v189 で暗い赤 #74101a → 彩度を上げた明るい赤）
+  HARD_FISH_TINT_ALPHA: 0.95,   // 0〜1。かぶせる濃さ（v189 で 0.88 → 0.95）。元の絵の黄色が混ざるほど彩度が下がるので、高くしてある。そのぶん、魚の模様はほぼ見えない
   HARD_SPIN_TIME_RATE: 0.5,     // 倍。回転アタックの長さ（SPIN_DURATION・DRIFT_SPIN_DURATION）にかける
   HARD_SPIN_BOOST: 500,         // px/秒。回転アタックを出した瞬間に足す速さ
   HARD_SPIN_END_SLOW: 150,      // px/秒。回転アタックが終わる瞬間に、元の速さより遅くなる量
