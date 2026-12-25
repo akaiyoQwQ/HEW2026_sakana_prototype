@@ -1600,6 +1600,7 @@ const CONFIG = {
   BREAKABLE_RADIUS: 80,         // px。岩の大きさ（中心から角まで）。魚の全長の約4〜5倍
   ROCK_RADIUS_NORMAL: 10,       // 絵の単位（1 が SKETCH_B_SCALE px。10 で約 113 px）。水路のステージの「通常岩」の半径（v141）
   ROCK_RADIUS_BIG: 14,          // 絵の単位（14 で約 158 px）。水路のステージの「大きい岩」の半径（v141）
+  ROCK_RADIUS_HUGE: 22,         // 絵の単位（22 で約 248 px）。ステージ5（v179）の、道を丸ごとふさぐ岩の半径。設計図の石の大きさ
   BREAKABLE_SIDES: 9,           // 角の数。角の位置を少しずつずらして、ごつごつさせる（円の上に並べるので必ず凸になる）
   BREAKABLE_ANGLE_JITTER: 0.35, // 割合。角の位置のずらし幅（隣の角までの角度に対する割合）。0で正多角形
   BREAKABLE_CRACKS: 5,          // 本。中心から外へ走るひびの数
@@ -2098,8 +2099,9 @@ const CONFIG = {
   CRAB_LEGS: 5,                 // 本。裏側に描く足の数（仮の図形）
   ROCK_SPIKE_SIZE: vec2(90, 260), // px。垂れ下がる・突き出る岩の根元の幅と長さ
   ROCK_SPIKE_BURY: 40,          // px。根元を壁にめり込ませる深さ（すき間を作らないため）
-  JELLY_RADIUS: 70,             // px。クラゲの大きさ（当たりの半径）
-  JELLY_BOB: vec2(0, 60),       // px。クラゲが漂う幅（横, 縦）
+  JELLY_RADIUS: 70,             // px。クラゲの大きさ（当たりの半径）。大きさを決めていないクラゲ（ステージ5より前に作ったステージ）に使う
+  JELLY_SIZES: { small: 200, medium: 280, large: 500 }, // px。ステージ5（v179）のクラゲの半径。小・中・大 の3種類だけ。直径だと 400・560・1000
+  JELLY_BOB: vec2(0, 0),        // px。クラゲが漂う幅（横, 縦）。v179 で (0, 60) → (0, 0)：クラゲは動かない（跳ね返る向きを読めるようにするため）
   JELLY_BOB_PERIOD: 6,          // 秒。クラゲが漂う1往復の時間
   BAG_BOB: vec2(0, 120),        // px。袋が漂う幅（横, 縦）
   BAG_BOB_PERIOD: 3,            // 秒。袋が漂う1往復の時間
@@ -2107,7 +2109,7 @@ const CONFIG = {
   JELLY_BOUNCE_SPEED: 700,      // px/秒。跳ね返された時に押し飛ばされる速さ
   JELLY_KNOCK_DECAY: 4,         // 1/秒。押し飛ばされた勢いが弱まる速さ
   // クラゲ自身のノックバック（v103）。ぶつかった魚から離れる向きに押され、止まったら元の場所へゆっくり戻る
-  JELLY_PUSH_SPEED: 1200,       // px/秒。ぶつかった瞬間にクラゲが押される速さ。押される距離はおよそ これ ÷ JELLY_PUSH_DECAY（300px）
+  JELLY_PUSH_SPEED: 0,          // px/秒。ぶつかった瞬間にクラゲが押される速さ。v179 で 1200 → 0：ぶつかっても動かない
   JELLY_PUSH_DECAY: 4,          // 1/秒。クラゲが押された勢いが弱まる速さ
   JELLY_PUSH_REST_SPEED: 30,    // px/秒。押された勢いがこれより遅くなったら「止まった」として、元の場所へ戻り始める
   JELLY_RETURN_SPEED: 150,      // px/秒。元の場所へ戻る速さ
@@ -3829,20 +3831,39 @@ function wallStage(def, opts) {
       const r = def.breakRocks[i];
       // 形の種は岩の x から決める（並びの番号から決めると、岩を1個足し引きしただけで他の岩の形まで変わり、すき間の具合が変わってしまう。v139）
       const q = P(movePoint([r[0], r[1]]));
-      // 大きさは2種類だけ
+      // 大きさは、通常・大きい・道をふさぐ（v179）の3種類
       let radius = CONFIG.ROCK_RADIUS_NORMAL;
       if (r[2] === 'big') {
         radius = CONFIG.ROCK_RADIUS_BIG;
+      }
+      if (r[2] === 'huge') {
+        radius = CONFIG.ROCK_RADIUS_HUGE;
       }
       breakables.push({ pos: q, kind: 'static', dir: vec2(1, 0), shape: breakableShape(CONFIG.ROCK_SEED + Math.round(r[0]), false, radius * k) });
     }
   }
 
-  // ボットの通り道（検証用）。上の壁の点ごとに、一番近い下の壁の点との真ん中
+  // クラゲ（v179）。絵の座標の [x, y, 大きさ]。大きさは 'small'・'medium'・'large'（JELLY_SIZES）。動かない
+  const jellies = [];
+  if (def.jellies) {
+    for (const j of def.jellies) {
+      const q = P(movePoint([j[0], j[1]]));
+      jellies.push({ x: q.x, y: q.y, r: CONFIG.JELLY_SIZES[j[2]] });
+    }
+  }
+
+  // ボットの通り道（検証用）。上の壁の点ごとに、一番近い下の壁の点との真ん中。
+  // botRoute（v179）があれば、そちらを使う（絵の座標の点の並び）。道が折り返したり行き止まりがあったりして、上下の壁の真ん中を結ぶだけでは通れないステージ用
   const botPath = [];
-  for (let i = 0; i < topEnd.length; i += CONFIG.SKETCH_B_BOT_STRIDE) {
-    const near = nearestOnLine(bottomEnd, topEnd[i]);
-    botPath.push(vec2((topEnd[i].x + near.point.x) / 2, (topEnd[i].y + near.point.y) / 2));
+  if (def.botRoute) {
+    for (const q of def.botRoute) {
+      botPath.push(P(movePoint(q)));
+    }
+  } else {
+    for (let i = 0; i < topEnd.length; i += CONFIG.SKETCH_B_BOT_STRIDE) {
+      const near = nearestOnLine(bottomEnd, topEnd[i]);
+      botPath.push(vec2((topEnd[i].x + near.point.x) / 2, (topEnd[i].y + near.point.y) / 2));
+    }
   }
   botPath.unshift(vec2(0, 0));
   botPath.push(vec2(goalWall.x + ahead.x * CONFIG.GOAL_RUNOUT / 2, goalWall.y + ahead.y * CONFIG.GOAL_RUNOUT / 2));
@@ -3874,10 +3895,44 @@ function wallStage(def, opts) {
     gimmicks: {
       urchins: urchins,
       currents: currents,
+      jellies: jellies,
       walls: [goalWall],
     },
   };
 }
+
+// ===== 新ステージ組 ステージ5（v179。どりゃどりゃさんの手描きの「ステージ5 クラゲを活用させるステージ」） =====
+// 座標は、設計図の画像（横 2048）のピクセルのまま。1 が SKETCH_B_SCALE px。
+// 壁：設計図に線がある所は、その線をなぞった。線がなくてクラゲやウニの並びが境目になっている所（クラゲの密集、最後の部屋のまわり）は、その並びの中心を結んで壁にした。
+//     そこのクラゲとウニは、体の内側の半分が道にはみ出し、外側の半分は壁に埋まる。
+// jellies：[x, y, 大きさ]。設計図の大きさを測って、小（6個）・中（20個）・大（U字の真ん中の1個）に分けた。
+// breakRocks：下の道（石 → 雑魚の列 → 石）の入口と出口を、道の幅いっぱいの岩（'huge'）でふさぐ。
+// botRoute：検証用のボットの通り道。下の道（岩を2つ壊す方）を通る。
+const SKETCH_B5 = {
+  start: [95, 292],
+  startDeg: 0,
+  top: [[75, 276], [385, 276], [385, 310], [335, 310], [325, 318], [280, 375], [462, 377], [485, 372], [500, 350], [505, 285], [512, 252], [530, 228], [560, 220], [600, 208], [640, 197], [690, 188], [720, 187], [750, 198], [765, 225], [768, 250], [764, 262], [752, 290], [740, 306], [747, 306], [770, 266], [782, 240], [793, 218], [803, 200], [815, 188], [835, 180], [875, 176], [1000, 175], [1130, 173], [1215, 172], [1250, 180], [1298, 187], [1334, 200], [1376, 217], [1374, 267], [1417, 287], [1470, 285], [1522, 283], [1540, 268], [1545, 255], [1600, 222], [1640, 187], [1665, 160], [1700, 170], [1820, 300], [1838, 330], [1845, 375], [1870, 390], [1960, 390], [1990, 390]],
+  bottom: [[75, 308], [290, 308], [240, 370], [215, 378], [200, 378], [200, 407], [400, 407], [420, 425], [450, 440], [530, 447], [590, 455], [603, 460], [590, 400], [580, 325], [578, 300], [580, 285], [588, 270], [600, 258], [625, 247], [660, 238], [683, 232], [690, 240], [692, 255], [688, 268], [665, 288], [640, 302], [628, 325], [625, 355], [632, 380], [650, 400], [680, 415], [720, 423], [755, 427], [790, 415], [805, 400], [820, 375], [825, 350], [820, 320], [812, 300], [812, 280], [818, 262], [828, 245], [848, 227], [870, 213], [900, 214], [920, 225], [940, 240], [965, 252], [990, 257], [1030, 258], [1050, 252], [1080, 240], [1108, 225], [1140, 218], [1160, 227], [1170, 243], [1179, 255], [1224, 263], [1272, 268], [1273, 316], [1307, 346], [1346, 361], [1390, 367], [1434, 366], [1478, 366], [1533, 358], [1562, 378], [1740, 378], [1761, 388], [1785, 412], [1808, 432], [1835, 437], [1990, 436]],
+  goal: [1925, 415],
+  enemies: [[340, 395], [378, 395], [545, 335], [667, 302], [680, 390], [800, 247], [912, 195], [1200, 205], [1510, 322], [1568, 293], [1608, 248], [1707, 210], [1735, 238], [1771, 282], [1786, 314], [1795, 345], [1808, 372], [1812, 403], [1615, 355], [1645, 355], [1675, 354], [1705, 353], [1730, 352], [1860, 412], [1885, 412]],
+  urchinsWall: [],
+  urchinsFree: [],
+  urchinBlobs: [[1009, 193, 24], [1417, 287, 20], [1434, 366, 18], [1478, 366, 19], [1533, 358, 22], [1677, 243, 22], [1639, 277, 21], [1720, 272, 20], [1744, 298, 16], [1620, 319, 24], [1667, 324, 18], [1709, 323, 19], [1752, 323, 19]],
+  breakRocks: [[1583, 360, 'huge'], [1753, 356, 'huge']],
+  jellies: [[345, 293, 'small'], [215, 390, 'small'], [450, 432, 'small'], [485, 372, 'medium'], [590, 447, 'medium'], [512, 252, 'medium'], [750, 198, 'medium'], [715, 338, 'large'], [1108, 225, 'medium'], [1250, 180, 'medium'], [1298, 187, 'medium'], [1334, 200, 'small'], [1376, 217, 'medium'], [1374, 267, 'medium'], [1179, 255, 'medium'], [1224, 263, 'medium'], [1272, 268, 'medium'], [1273, 316, 'medium'], [1307, 346, 'small'], [1346, 361, 'small'], [1390, 367, 'medium'], [1470, 285, 'medium'], [1522, 283, 'medium'], [1665, 160, 'medium'], [1838, 330, 'medium'], [1761, 388, 'medium'], [1808, 432, 'medium']],
+  currents: [
+    { a: [445, 395], b: [570, 440], width: 30 },
+    { a: [568, 322], b: [543, 262], width: 30 },
+    { a: [585, 228], b: [675, 198], width: 30 },
+    { a: [808, 350], b: [768, 345], width: 40 },
+    { a: [795, 278], b: [820, 225], width: 25 },
+    { a: [1140, 200], b: [1290, 222], width: 45 },
+    { a: [1300, 225], b: [1332, 300], width: 40 },
+    { a: [1332, 305], b: [1400, 325], width: 40 },
+    { a: [1400, 322], b: [1545, 322], width: 40 },
+  ],
+  botRoute: [[95, 292], [305, 292], [310, 318], [283, 345], [268, 368], [290, 392], [420, 395], [468, 412], [540, 420], [546, 330], [562, 262], [600, 232], [650, 215], [700, 210], [716, 230], [722, 258], [690, 280], [655, 305], [648, 340], [656, 388], [700, 405], [745, 404], [785, 385], [792, 345], [788, 300], [792, 270], [805, 240], [822, 215], [850, 198], [900, 195], [960, 218], [1009, 240], [1060, 208], [1108, 186], [1150, 196], [1215, 218], [1290, 224], [1320, 245], [1323, 285], [1340, 312], [1400, 322], [1540, 324], [1583, 360], [1753, 356], [1795, 352], [1815, 385], [1848, 408], [1880, 413], [1925, 415]],
+};
 
 // ===== 新ステージ組 ステージ3（v122。どりゃどりゃさんの手描きの「ステージ3 ボスステージ」） =====
 // 段階ごとの配置。x は周の始まりからの距離、y は通路の上の壁を 0・下の壁を 100 にした高さ（どちらも絵の単位。BOSS3_SCALE を掛ける）。
@@ -4146,6 +4201,7 @@ const STAGES_NORMAL = [
 const SKETCH_B1_BOT_TIME = 31.2; // 秒。何も倒さないボットがゴールの壁を突き破るまでのタイム（v116 で②を消して測り直し。v113 は 33.9）。制限時間は 31.2 × 2.5 = 78 秒
 const SKETCH_B2_BOT_TIME = 27.3; // 秒。何も倒さないボットが通路の真ん中を通ってゴールの壁を突き破るまでのタイム（v119 で海流の幅を変えて測り直し。v118 は 28.63）。制限時間は 27.3 × 2.5 ≒ 68.3 秒
 const SKETCH_B4_BOT_TIME = 24.3; // 秒。何も倒さないボットが、回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v145 でゴールを右へ 29 ずらして測り直し。v143 は 24.1）。制限時間は 24.3 × 2.5 = 60.75 秒
+const SKETCH_B5_BOT_TIME = 26.9; // 秒。v179。雑魚を全部なくした状態で、ボットが botRoute（下の道）を通り、岩を2つ回転で壊しながらゴールの壁を突き破るまでのタイム。制限時間は 26.9 × 2.5 = 67.25 秒
 const SKETCH_B8_BOT_TIME = 19.0; // v158 で通路を 1000px のばして測り直した（前は 17.8）。秒。何も倒さないボットが、ドリフトを使わずに回転で岩を全部壊しながらゴールの壁を突き破るまでのタイム（v149 でステージを 0.7 倍に縮めて測り直し。v148 は 28.9）。制限時間は 17.8 × 2.5 = 44.5 秒
 const BOSS3_STAGE_LENGTH = 400000; // px。ステージ3の通路の長さ。制限時間のうちには泳ぎきれない長さ（終わりなく続く道に見せる）
 const STAGES_FRESH = [
@@ -4156,6 +4212,8 @@ const STAGES_FRESH = [
   chaseStage(SKETCH_B3, { label: 'STAGE 3  Boss', length: BOSS3_STAGE_LENGTH, timeLimit: CONFIG.BOSS3_TIME_LIMIT, abilities: { spin: false, drift: false } }),
   // ステージ4（v138）。サメを倒して回転アタックが解放される。ドリフトはまだ封じる
   wallStage(SKETCH_B4, { label: 'STAGE 4', timeLimit: SKETCH_B4_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: false }, guide: 'spin' }),
+  // ステージ5（v179）。クラゲを活用させるステージ。回転は使える。ドリフトはまだ封じる（ステージ8で解放）
+  wallStage(SKETCH_B5, { label: 'STAGE 5', timeLimit: SKETCH_B5_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: false } }),
   // ステージ8（v148）。ドリフトが解放される。設計図の番号のまま「STAGE 8」と出す（5〜7は空き番）
   wallStage(SKETCH_B8, { label: 'STAGE 8', timeLimit: SKETCH_B8_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: true }, guide: 'drift' }),
 ];
@@ -6553,7 +6611,12 @@ function createGame() {
       }),
       jellies: list('jellies').map(function (p, i) {
         // push はぶつかって押された勢い、off は元の場所（home）からのずれ（v103）
-        return { home: vec2(p.x, p.y), pos: vec2(p.x, p.y), phase: i * CONFIG.JELLY_PHASE_STEP, cooldown: 0, push: vec2(0, 0), off: vec2(0, 0) };
+        // r は当たりの半径（v179）。ステージのデータに大きさがあればそれ、なければ JELLY_RADIUS
+        let r = CONFIG.JELLY_RADIUS;
+        if (p.r !== undefined) {
+          r = p.r;
+        }
+        return { home: vec2(p.x, p.y), pos: vec2(p.x, p.y), r: r, phase: i * CONFIG.JELLY_PHASE_STEP, cooldown: 0, push: vec2(0, 0), off: vec2(0, 0) };
       }),
       bottles: list('bottles').map(function (p) {
         return { pos: vec2(p.x, p.y), alive: true };
@@ -7019,20 +7082,24 @@ function createGame() {
       const bobY = CONFIG.JELLY_BOB.y * Math.sin(j.phase * TAU / CONFIG.JELLY_BOB_PERIOD);
       j.pos.x = j.home.x + j.off.x + bobX;
       j.pos.y = j.home.y + j.off.y + bobY;
-      // 壁にめり込ませない。壁で止められた分はずれからも引いておく（壁に押し付けたまま戻り始める）
-      keepInsideStage(j.pos, CONFIG.JELLY_RADIUS);
-      j.off.x = j.pos.x - j.home.x - bobX;
-      j.off.y = j.pos.y - j.home.y - bobY;
+      // 壁にめり込ませない。壁で止められた分はずれからも引いておく（壁に押し付けたまま戻り始める）。
+      // v179：元の場所から動いていないクラゲには、かけない。ステージ5は、壁の線の上にクラゲを置いて（体の半分を壁に埋めて）並びを壁の代わりにしているので、
+      // ここで水の中へ押し出すと、置いた場所からずれてしまうため
+      if (j.pos.x !== j.home.x || j.pos.y !== j.home.y) {
+        keepInsideStage(j.pos, j.r);
+        j.off.x = j.pos.x - j.home.x - bobX;
+        j.off.y = j.pos.y - j.home.y - bobY;
+      }
       if (j.cooldown > 0) {
         j.cooldown -= dt;
       }
-      if (isPiercing() && dist(j.pos, fish.pos) <= CONFIG.JELLY_RADIUS + CONFIG.FISH_RADIUS) {
+      if (isPiercing() && dist(j.pos, fish.pos) <= j.r + CONFIG.FISH_RADIUS) {
         // 貫ける状態（v136）：跳ね返されずに、壊して撃破に数える
         j.dead = true;
         pierceKill(j.pos);
         continue;
       }
-      if (dist(j.pos, fish.pos) <= CONFIG.JELLY_RADIUS + CONFIG.FISH_RADIUS && j.cooldown <= 0) {
+      if (dist(j.pos, fish.pos) <= j.r + CONFIG.FISH_RADIUS && j.cooldown <= 0) {
         const d = Math.max(dist(j.pos, fish.pos), 1);
         const nx = (fish.pos.x - j.pos.x) / d;
         const ny = (fish.pos.y - j.pos.y) / d;
@@ -7051,7 +7118,7 @@ function createGame() {
         fish.flash = CONFIG.FLASH_DURATION;
         state.stats.trapHits++;
       }
-      pushFishOutOfCircle(j.pos, CONFIG.JELLY_RADIUS);
+      pushFishOutOfCircle(j.pos, j.r);
     }
 
     g.jellies = g.jellies.filter(function (j) { return !j.dead; });
@@ -14416,7 +14483,9 @@ function createRenderer(game, canvas) {
     }
     // クラゲ：半円の傘と、揺れる足
     for (const j of g.jellies) {
-      const r = CONFIG.JELLY_RADIUS;
+      const r = j.r;
+      // 足の太さと揺れ幅は、今までの大きさ（JELLY_RADIUS）の時の値に、大きさの比を掛ける（v179。大きいクラゲでも同じ見た目の比になるように）
+      const jellyScale = r / CONFIG.JELLY_RADIUS;
       ctx.globalAlpha = CONFIG.JELLY_ALPHA;
       ctx.fillStyle = colors.jelly;
       ctx.beginPath();
@@ -14424,12 +14493,12 @@ function createRenderer(game, canvas) {
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = colors.jelly;
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 6 * jellyScale;
       for (let i = -1; i <= 1; i++) {
         ctx.beginPath();
         ctx.moveTo(j.pos.x + i * r * 0.5, j.pos.y);
         for (let k = 1; k <= 4; k++) {
-          ctx.lineTo(j.pos.x + i * r * 0.5 + Math.sin(t * 4 + k + i) * 10, j.pos.y + k * r * 0.35);
+          ctx.lineTo(j.pos.x + i * r * 0.5 + Math.sin(t * 4 + k + i) * 10 * jellyScale, j.pos.y + k * r * 0.35);
         }
         ctx.stroke();
       }
