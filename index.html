@@ -2309,13 +2309,13 @@ const CONFIG = {
   SETTING_PIERCE_DEFAULT: false, // メニューの「貫通モード」の最初の値
   // ===== 試し機能「魚硬質化」（v188）。メニューの「魚硬質化」が ON の時だけ働く。OFF の間は、下の値はどこにも効かない =====
   // 雑魚：暗い赤色になり、回転アタック中に当たった時だけ倒せる。回転していない時は、正面や角で当たっても、横から当たった時と同じく減速してすり抜ける。
-  // 回転アタック：長さが HARD_SPIN_TIME_RATE 倍になる。出した瞬間に HARD_SPIN_BOOST だけ速くなり、終わりへ向けてまっすぐ減って、
-  // 終わる瞬間は元より HARD_SPIN_END_SLOW だけ遅い。終わると元の速さに戻る。
-  // 回転で何かに当てたら、その瞬間に乗っていた加速ぶんを「回転で積んだ速さ」（spinBonus）へ移して残す（SPIN_BONUS_HOLD_TIME 保ち、SPIN_BONUS_DECAY_TIME で消える）。
+  // 回転アタック：出した瞬間に HARD_SPIN_BOOST だけ速くなり、終わりへ向けてまっすぐ減る。
+  // 外した時は、そのまま元より遅くなって、終わる瞬間は HARD_SPIN_END_SLOW だけ遅い（デメリット）。終わると元の速さに戻る。
+  // 当てた時は、元より遅くなる部分が帳消しになる（メリット。v191）。当てた時の加速は、前からある SPIN_BONUS_PER_HIT だけ。
   HARD_FISH_DEFAULT_ON: false,  // メニューの「魚硬質化」の最初の値
   HARD_FISH_TINT: '#ff0000',    // 硬い雑魚にかぶせる色（v189 で暗い赤 #74101a → 彩度を上げた明るい赤）
   HARD_FISH_TINT_ALPHA: 0.95,   // 0〜1。かぶせる濃さ（v189 で 0.88 → 0.95）。元の絵の黄色が混ざるほど彩度が下がるので、高くしてある。そのぶん、魚の模様はほぼ見えない
-  HARD_SPIN_TIME_RATE: 0.5,     // 倍。回転アタックの長さ（SPIN_DURATION・DRIFT_SPIN_DURATION）にかける
+  HARD_SPIN_TIME_RATE: 1.0,     // 倍。回転アタックの長さ（SPIN_DURATION・DRIFT_SPIN_DURATION）にかける（v191 で 0.5 → 1.0。短くして試す時はここを変える）
   HARD_SPIN_BOOST: 500,         // px/秒。回転アタックを出した瞬間に足す速さ
   HARD_SPIN_END_SLOW: 150,      // px/秒。回転アタックが終わる瞬間に、元の速さより遅くなる量
   SPECIAL_DEFAULT_ON: false,    // 右上の「限界突破」のボタンの最初の値（v178）。false で必殺技なし（ゲージは STAGE 1・2 と同じ表示）。true で v177 までと同じ
@@ -4934,7 +4934,7 @@ function createGame() {
       spinBonus: 0,            // 回転アタックで積んだぶん。上限なし。猶予が切れると減っていく
       spinBonusHold: 0,        // 回転ぶんが減り始めるまでの残り時間。回転で積むたびに戻る
       spinBonusDecayFrom: 0,   // 減り始めた時点の回転ぶん。これを DECAY_TIME で割った速さで減らす。残像の濃さの基準にもなる
-      hardSpinKept: false,     // 魚硬質化（v188）：今の回転で、もう当てて加速ぶんを残したか。残した後は、回転中の加速・減速を止める
+      hardSpinHit: false,      // 魚硬質化（v191）：今の回転で、もう何かに当てたか。当てた後は、回転の終わり際の減速がなくなる
       killBonus: 0,            // ふつうの体当たりで倒して積んだぶん（撃破ぶん）。減り方は回転ぶんと同じ
       killBonusHold: 0,        // 撃破ぶんが減り始めるまでの残り時間
       killBonusDecayFrom: 0,   // 減り始めた時点の撃破ぶん
@@ -5113,7 +5113,7 @@ function createGame() {
     state.camera = vec2(state.fish.pos.x, state.fish.pos.y);
 
     // 検証用のカウンタ。挙動には影響しない
-    state.stats = { hardSpinKeeps: 0, hardBumps: 0, pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
+    state.stats = { hardSpinHits: 0, hardBumps: 0, pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
     state.lastDamageAngleDeg = -1; // 最後に被弾した時の角度。-1はまだ被弾していない
     state.boostFxTimer = 0;    // 次の回転加速の残像を置くまでの残り時間
   }
@@ -5796,9 +5796,9 @@ function createGame() {
   // 積んだら SPIN_BONUS_HOLD_TIME 保ち、そのあと減り始めた時点の量を SPIN_BONUS_DECAY_TIME で割った速さで0まで減らす
   // 加速を頼む（試作8）。その場では入れず、同じフレームに出した光の三角形がカジキに届いた時に入れる（settlePendingBonuses）
   function addBonus(name, amount) {
-    // 魚硬質化（v188）：回転ぶんが積まれるのは、回転で当てた・壊した時。回転中なら、今の加速ぶんも一緒に残す
+    // 魚硬質化（v191）：回転ぶんが積まれるのは、回転で当てた・壊した時。回転中なら「当てた」印を付けて、減速を帳消しにする
     if (name === 'spinBonus') {
-      keepHardSpinBoost();
+      markHardSpinHit();
     }
     state.pendingBonuses.push({ name: name, amount: amount });
   }
@@ -5906,8 +5906,9 @@ function createGame() {
     });
   }
 
-  // 魚硬質化（v188）：回転アタック中に、ふだんの速さへ足す量（マイナスなら遅くなる）。
-  // 出した瞬間が +HARD_SPIN_BOOST、終わる瞬間が −HARD_SPIN_END_SLOW で、その間をまっすぐつなぐ。回転していない時と、もう当てて残した後は 0
+  // 魚硬質化（v188・v191）：回転アタック中に、ふだんの速さへ足す量（マイナスなら遅くなる）。
+  // 出した瞬間が +HARD_SPIN_BOOST、終わる瞬間が −HARD_SPIN_END_SLOW で、その間をまっすぐつなぐ。回転していない時は 0。
+  // v191：この回転で何かに当てた後（hardSpinHit）は、マイナスの部分を 0 にする。当てれば元の速さを下回らず、外した時だけ遅くなる
   function hardSpinDelta() {
     const fish = state.fish;
     if (!SETTINGS.hardFish) {
@@ -5916,25 +5917,23 @@ function createGame() {
     if (fish.spinTimer <= 0 || fish.spinTotal <= 0) {
       return 0;
     }
-    if (fish.hardSpinKept) {
+    const progress = 1 - fish.spinTimer / fish.spinTotal;
+    const delta = CONFIG.HARD_SPIN_BOOST - (CONFIG.HARD_SPIN_BOOST + CONFIG.HARD_SPIN_END_SLOW) * progress;
+    if (fish.hardSpinHit && delta < 0) {
       return 0;
     }
-    const progress = 1 - fish.spinTimer / fish.spinTotal;
-    return CONFIG.HARD_SPIN_BOOST - (CONFIG.HARD_SPIN_BOOST + CONFIG.HARD_SPIN_END_SLOW) * progress;
+    return delta;
   }
 
-  // 魚硬質化（v188）：回転アタックで何かに当てた時に呼ぶ。今乗っている加速ぶんを、回転で積んだ速さ（spinBonus）へ移して残す。
-  // 残した後は、その回転の残りの時間は加速も減速もしない（hardSpinKept）。もう元より遅くなっていた時は、何も残さず、減速も続ける（遅さを保つと、当てたのに損をするため）
-  function keepHardSpinBoost() {
+  // 魚硬質化（v191）：回転アタックで何かに当てた時に呼ぶ。この回転の残りの時間は、元の速さより遅くならなくなる（減速の帳消し）。
+  // v188〜v190 は、当てた瞬間の加速ぶんを残していたが、速くなりすぎたのでやめた。当てた時の加速は、前からある SPIN_BONUS_PER_HIT だけ
+  function markHardSpinHit() {
     const fish = state.fish;
-    const delta = hardSpinDelta();
-    if (delta <= 0) {
+    if (!SETTINGS.hardFish || fish.spinTimer <= 0 || fish.hardSpinHit) {
       return;
     }
-    // 先に印を付ける（下の addBonus からもう一度ここへ来ても、二重に残さないため）
-    fish.hardSpinKept = true;
-    state.stats.hardSpinKeeps++;
-    addBonus('spinBonus', delta);
+    fish.hardSpinHit = true;
+    state.stats.hardSpinHits++;
   }
 
   // ---------- 速度 ----------
@@ -6479,8 +6478,8 @@ function createGame() {
     fish.spinTimer = fish.spinTotal;
     fish.spinCooldown = 0;
     fish.spinKind = kind;
-    // 魚硬質化（v188）：新しい回転では、また加速から始める
-    fish.hardSpinKept = false;
+    // 魚硬質化（v191）：新しい回転は、まだ当てていない所から始める
+    fish.hardSpinHit = false;
     state.stats.spins++;
   }
 
@@ -8587,9 +8586,9 @@ function createGame() {
         // ドリフトのクールタイムを戻す判定は、弾ける時ではなく今（刺さった時）に数える（受付時間ぎりぎりで取りこぼさないため）
         enemy.impale = { timer: CONFIG.IMPALE_DELAY, spin: isSpinning() };
         state.stats.impales++;
-        // 魚硬質化（v188）：刺さった今が「当てた」瞬間。弾ける時には回転が終わっていることがあるので、ここで加速ぶんを残す
+        // 魚硬質化（v191）：刺さった今が「当てた」瞬間。弾ける時には回転が終わっていることがあるので、ここで印を付ける
         if (isSpinning()) {
-          keepHardSpinBoost();
+          markHardSpinHit();
         }
         // 無敵は弾ける時ではなく刺さった今から。刺さっている間に隣の敵へ横から当たっても止められないように
         grantKillInvincible();
