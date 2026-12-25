@@ -239,7 +239,8 @@
   /* ステージの一覧（v104）。組を選ぶと、組のボタンの代わりに出る。列の数はスクリプトから STAGE_SELECT_COLS で決める */
   .stage-grid { display: grid; gap: 8px; margin-top: 16px; }
   .stage-grid[hidden] { display: none; }
-  .stage-grid .title-choice { font-size: 14px; padding: 8px 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+  /* v188：名前が長いステージは、切らずに2行に折り返す（white-space: normal） */
+  .stage-grid .title-choice { font-size: 14px; padding: 8px 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
   .stage-grid .title-choice.current { background: rgba(255, 255, 255, 0.18); }
   .stage-grid .back { border-color: var(--muted); color: var(--muted); }
   /* 「キミはどっちで遊ぶ？」（v116）。メニュー（説明画面）より上に重ねる */
@@ -746,6 +747,7 @@
           <div class="name">矢印</div><button class="toggle" id="setArrow" type="button">ON</button>
           <div class="name">音</div><button class="toggle" id="setSound" type="button">ON</button>
           <div class="name">貫通モード</div><button class="toggle" id="setPierce" type="button">OFF</button>
+          <div class="name">魚硬質化</div><button class="toggle" id="setHardFish" type="button">OFF</button>
           <div class="name">制限時間</div><button class="toggle" id="setTimeLimit" type="button">ON</button>
           <div class="name">入力の上限</div><button class="toggle" id="setInputCap" type="button">OFF</button>
           <div class="name">上限の値</div>
@@ -2305,6 +2307,17 @@ const CONFIG = {
   // どの向きの雑魚・壊せる壁）を壊して進め、ボスの攻撃も効かない。速さが PIERCE_SPEED_OFF を下回ると金色が点滅を始め、
   // PIERCE_BLINK_TIME たったら終わる（点滅の間もまだ貫ける）。点滅の間にまた PIERCE_SPEED_ON を超えたら入り直す
   SETTING_PIERCE_DEFAULT: false, // メニューの「貫通モード」の最初の値
+  // ===== 試し機能「魚硬質化」（v188）。メニューの「魚硬質化」が ON の時だけ働く。OFF の間は、下の値はどこにも効かない =====
+  // 雑魚：暗い赤色になり、回転アタック中に当たった時だけ倒せる。回転していない時は、正面や角で当たっても、横から当たった時と同じく減速してすり抜ける。
+  // 回転アタック：長さが HARD_SPIN_TIME_RATE 倍になる。出した瞬間に HARD_SPIN_BOOST だけ速くなり、終わりへ向けてまっすぐ減って、
+  // 終わる瞬間は元より HARD_SPIN_END_SLOW だけ遅い。終わると元の速さに戻る。
+  // 回転で何かに当てたら、その瞬間に乗っていた加速ぶんを「回転で積んだ速さ」（spinBonus）へ移して残す（SPIN_BONUS_HOLD_TIME 保ち、SPIN_BONUS_DECAY_TIME で消える）。
+  HARD_FISH_DEFAULT_ON: false,  // メニューの「魚硬質化」の最初の値
+  HARD_FISH_TINT: '#74101a',    // 硬い雑魚にかぶせる色（暗い赤）
+  HARD_FISH_TINT_ALPHA: 0.88,   // 0〜1。かぶせる濃さ。1 で絵の模様が見えなくなる（0.7 だと元の黄色が勝って、オレンジ色に見えた）
+  HARD_SPIN_TIME_RATE: 0.5,     // 倍。回転アタックの長さ（SPIN_DURATION・DRIFT_SPIN_DURATION）にかける
+  HARD_SPIN_BOOST: 500,         // px/秒。回転アタックを出した瞬間に足す速さ
+  HARD_SPIN_END_SLOW: 150,      // px/秒。回転アタックが終わる瞬間に、元の速さより遅くなる量
   SPECIAL_DEFAULT_ON: false,    // 右上の「限界突破」のボタンの最初の値（v178）。false で必殺技なし（ゲージは STAGE 1・2 と同じ表示）。true で v177 までと同じ
   PIERCE_SPEED_ON: 1800,        // px/秒。貫ける状態に入る速さ（金色のふちが出る PLAYER_GOLD_SPEED_ON より上）
   PIERCE_SPEED_OFF: 1600,       // px/秒。これを下回ったら点滅を始める
@@ -2528,6 +2541,7 @@ const SETTINGS = {
   aimArrow: CONFIG.SETTING_AIM_ARROW_DEFAULT, // カーソルの方向の矢印を出すか（v165）。カーソルの輪とは別に切り替える（どちらが見やすいか比べられるように）
   timeLimit: CONFIG.SETTING_TIME_LIMIT_DEFAULT, // 制限時間。ステージを始める時に読む
   pierce: CONFIG.SETTING_PIERCE_DEFAULT, // 貫通モード（v136）。速い時に、ステージの壁以外の物を何でも貫ける
+  hardFish: CONFIG.HARD_FISH_DEFAULT_ON, // 試し機能「魚硬質化」（v188）。雑魚が回転アタックでしか倒せなくなり、回転アタックの長さと速さの付き方が変わる
   special: CONFIG.SPECIAL_DEFAULT_ON, // 必殺技「限界突破ダッシュ」を使うか（v178）。右上のボタンで切り替える
   inputCapOn: CONFIG.SETTING_INPUT_CAP_ON_DEFAULT, // 入力の上限を使うか
   inputCap: CONFIG.SETTING_INPUT_CAP_DEFAULT, // 入力の上限の値
@@ -3895,6 +3909,7 @@ function wallStage(def, opts) {
   return {
     type: 'zako',
     label: opts.label,
+    routeLabel: opts.routeLabel, // 道のりの図に出す短い名前（v188）。なければ label を出す
     startPos: vec2(0, 0),
     startAngleDeg: def.startDeg,
     water: water,
@@ -4255,7 +4270,7 @@ const STAGES_FRESH = [
   // ステージ4（v138）。サメを倒して回転アタックが解放される。ドリフトはまだ封じる
   wallStage(SKETCH_B4, { label: 'STAGE 4', timeLimit: SKETCH_B4_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: false }, guide: 'spin' }),
   // ステージ5（v179）。クラゲを活用させるステージ。回転は使える。ドリフトはまだ封じる（ステージ8で解放）
-  wallStage(SKETCH_B5, { label: 'STAGE 5', timeLimit: SKETCH_B5_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: false } }),
+  wallStage(SKETCH_B5, { label: 'STAGE 5（仮）（クラゲを活用したステージ）', routeLabel: 'STAGE 5（仮）', timeLimit: SKETCH_B5_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: false } }),
   // ステージ8（v148）。ドリフトが解放される。設計図の番号のまま「STAGE 8」と出す（5〜7は空き番）
   wallStage(SKETCH_B8, { label: 'STAGE 8', timeLimit: SKETCH_B8_BOT_TIME * CONFIG.SKETCH_B_TIME_RATE, abilities: { spin: true, drift: true }, guide: 'drift' }),
 ];
@@ -4419,10 +4434,15 @@ const TAU = Math.PI * 2;
 
 // 回転の長さ（秒）。kind が 'drift'（ドリフトを離した時の回転）なら DRIFT_SPIN_DURATION、それ以外は SPIN_DURATION（v149）
 function spinDurationOf(kind) {
+  let time = CONFIG.SPIN_DURATION;
   if (kind === 'drift') {
-    return CONFIG.DRIFT_SPIN_DURATION;
+    time = CONFIG.DRIFT_SPIN_DURATION;
   }
-  return CONFIG.SPIN_DURATION;
+  // 魚硬質化（v188）の間は、回転が短くなる
+  if (SETTINGS.hardFish) {
+    time = time * CONFIG.HARD_SPIN_TIME_RATE;
+  }
+  return time;
 }
 
 // 回転エフェクトのシートから、回転を始めてからの時間 elapsed（秒）のコマの切り出す範囲を返す（v149）。ゲームと説明の見本で同じ決め方を使う。
@@ -4896,6 +4916,7 @@ function createGame() {
       spinBonus: 0,            // 回転アタックで積んだぶん。上限なし。猶予が切れると減っていく
       spinBonusHold: 0,        // 回転ぶんが減り始めるまでの残り時間。回転で積むたびに戻る
       spinBonusDecayFrom: 0,   // 減り始めた時点の回転ぶん。これを DECAY_TIME で割った速さで減らす。残像の濃さの基準にもなる
+      hardSpinKept: false,     // 魚硬質化（v188）：今の回転で、もう当てて加速ぶんを残したか。残した後は、回転中の加速・減速を止める
       killBonus: 0,            // ふつうの体当たりで倒して積んだぶん（撃破ぶん）。減り方は回転ぶんと同じ
       killBonusHold: 0,        // 撃破ぶんが減り始めるまでの残り時間
       killBonusDecayFrom: 0,   // 減り始めた時点の撃破ぶん
@@ -5074,7 +5095,7 @@ function createGame() {
     state.camera = vec2(state.fish.pos.x, state.fish.pos.y);
 
     // 検証用のカウンタ。挙動には影響しない
-    state.stats = { pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
+    state.stats = { hardSpinKeeps: 0, hardBumps: 0, pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
     state.lastDamageAngleDeg = -1; // 最後に被弾した時の角度。-1はまだ被弾していない
     state.boostFxTimer = 0;    // 次の回転加速の残像を置くまでの残り時間
   }
@@ -5757,6 +5778,10 @@ function createGame() {
   // 積んだら SPIN_BONUS_HOLD_TIME 保ち、そのあと減り始めた時点の量を SPIN_BONUS_DECAY_TIME で割った速さで0まで減らす
   // 加速を頼む（試作8）。その場では入れず、同じフレームに出した光の三角形がカジキに届いた時に入れる（settlePendingBonuses）
   function addBonus(name, amount) {
+    // 魚硬質化（v188）：回転ぶんが積まれるのは、回転で当てた・壊した時。回転中なら、今の加速ぶんも一緒に残す
+    if (name === 'spinBonus') {
+      keepHardSpinBoost();
+    }
     state.pendingBonuses.push({ name: name, amount: amount });
   }
 
@@ -5863,6 +5888,37 @@ function createGame() {
     });
   }
 
+  // 魚硬質化（v188）：回転アタック中に、ふだんの速さへ足す量（マイナスなら遅くなる）。
+  // 出した瞬間が +HARD_SPIN_BOOST、終わる瞬間が −HARD_SPIN_END_SLOW で、その間をまっすぐつなぐ。回転していない時と、もう当てて残した後は 0
+  function hardSpinDelta() {
+    const fish = state.fish;
+    if (!SETTINGS.hardFish) {
+      return 0;
+    }
+    if (fish.spinTimer <= 0 || fish.spinTotal <= 0) {
+      return 0;
+    }
+    if (fish.hardSpinKept) {
+      return 0;
+    }
+    const progress = 1 - fish.spinTimer / fish.spinTotal;
+    return CONFIG.HARD_SPIN_BOOST - (CONFIG.HARD_SPIN_BOOST + CONFIG.HARD_SPIN_END_SLOW) * progress;
+  }
+
+  // 魚硬質化（v188）：回転アタックで何かに当てた時に呼ぶ。今乗っている加速ぶんを、回転で積んだ速さ（spinBonus）へ移して残す。
+  // 残した後は、その回転の残りの時間は加速も減速もしない（hardSpinKept）。もう元より遅くなっていた時は、何も残さず、減速も続ける（遅さを保つと、当てたのに損をするため）
+  function keepHardSpinBoost() {
+    const fish = state.fish;
+    const delta = hardSpinDelta();
+    if (delta <= 0) {
+      return;
+    }
+    // 先に印を付ける（下の addBonus からもう一度ここへ来ても、二重に残さないため）
+    fish.hardSpinKept = true;
+    state.stats.hardSpinKeeps++;
+    addBonus('spinBonus', delta);
+  }
+
   // ---------- 速度 ----------
   // ブレーキをかける前の速度。5つの足し算。自動前進 + 入力ぶん + 回転ぶん + 撃破ぶん + ドリフトぶん
   function rawSpeed() {
@@ -5875,6 +5931,8 @@ function createGame() {
     let speed = CONFIG.BASE_SPEED + fish.inputSpeed + fish.spinBonus + fish.killBonus + fish.driftBoost + current;
     // 必殺技（v171）。使っている間は、ふだんの速さに SPECIAL_SPEED_ADD を足す（ダッシュ中に倒した加速も、そのまま乗る）。
     // 終わった後は、足した分だけを SPECIAL_END_BLEND かけて 0 まで減らす（急に減らすと、がくっと止まって見えるため）
+    // 魚硬質化（v188）：回転アタック中の加速・減速ぶん
+    speed = speed + hardSpinDelta();
     const special = state.special;
     if (special.active > 0) {
       speed = speed + CONFIG.SPECIAL_SPEED_ADD;
@@ -6403,6 +6461,8 @@ function createGame() {
     fish.spinTimer = fish.spinTotal;
     fish.spinCooldown = 0;
     fish.spinKind = kind;
+    // 魚硬質化（v188）：新しい回転では、また加速から始める
+    fish.hardSpinKept = false;
     state.stats.spins++;
   }
 
@@ -8498,11 +8558,28 @@ function createGame() {
       if (billHit) {
         state.stats.billHits++;
       }
+      if (SETTINGS.hardFish && !isSpinning()) {
+        // 魚硬質化（v188）：回転していない時は、正面でも角でも倒せない（貫ける状態でも倒せない）。横から当たった時と同じく、減速してすり抜ける
+        if (fish.invincible > 0) {
+          // 倒した直後の無敵の間はすり抜ける
+          continue;
+        }
+        if (!enemy.bumpTouch) {
+          enemy.bumpTouch = true;
+          state.stats.hardBumps++;
+          onBumped(enemy.pos);
+        }
+        continue;
+      }
       if (billHit && !bodyHit && CONFIG.IMPALE_ENABLED) {
         // 角が先に触れた：その場で刺さって、ディレイの後に弾ける。回転中に刺さったら回転で倒した扱い。
         // ドリフトのクールタイムを戻す判定は、弾ける時ではなく今（刺さった時）に数える（受付時間ぎりぎりで取りこぼさないため）
         enemy.impale = { timer: CONFIG.IMPALE_DELAY, spin: isSpinning() };
         state.stats.impales++;
+        // 魚硬質化（v188）：刺さった今が「当てた」瞬間。弾ける時には回転が終わっていることがあるので、ここで加速ぶんを残す
+        if (isSpinning()) {
+          keepHardSpinBoost();
+        }
         // 無敵は弾ける時ではなく刺さった今から。刺さっている間に隣の敵へ横から当たっても止められないように
         grantKillInvincible();
         onDriftDashHit();
@@ -9753,7 +9830,12 @@ function createGame() {
       if (list[i].chase) {
         boss = true;
       }
-      nodes.push({ label: list[i].label, boss: boss, done: state.stageStats[i] !== undefined });
+      // 道のりの図は丸の間が狭いので、名前が長いステージは、短い名前（routeLabel）があればそれを出す（v188）
+      let nodeLabel = list[i].label;
+      if (list[i].routeLabel !== undefined) {
+        nodeLabel = list[i].routeLabel;
+      }
+      nodes.push({ label: nodeLabel, boss: boss, done: state.stageStats[i] !== undefined });
     }
     return { layerName: layerLabel(), nodes: nodes, current: state.stageIndex - first, advance: state.routeAdvance };
   }
@@ -12738,6 +12820,17 @@ function createRenderer(game, canvas) {
     drawZakoSprite(img, CONFIG.FUGU_POP_FRAMES[index].center, enemy.pos.x, enemy.pos.y, CONFIG.ENEMY_SPRITE_SCALE, 1);
   }
 
+  // 魚硬質化（v188）：雑魚の絵に暗い赤（HARD_FISH_TINT）をかぶせた絵。コマごとに1回だけ作って、使い回す
+  const hardZakoSprites = new Map();
+  function hardZakoSprite(img) {
+    let hard = hardZakoSprites.get(img);
+    if (hard === undefined) {
+      hard = tintedSprite(img, CONFIG.HARD_FISH_TINT, CONFIG.HARD_FISH_TINT_ALPHA);
+      hardZakoSprites.set(img, hard);
+    }
+    return hard;
+  }
+
   function drawEnemy(enemy) {
     // 倒された雑魚は、はじける絵が読み込めていればそれで描く（v131）
     if (!enemy.alive && sprites.zakoPop !== null) {
@@ -12777,6 +12870,9 @@ function createRenderer(game, canvas) {
       let img = sprites.zako[frameIndex];
       if (!enemy.alive) {
         img = sprites.zakoHit[frameIndex];
+      } else if (SETTINGS.hardFish) {
+        // 魚硬質化（v188）：生きている雑魚は、暗い赤をかぶせた絵で描く
+        img = hardZakoSprite(img);
       }
       drawZakoSprite(img, center, x, y, CONFIG.ENEMY_SPRITE_SCALE * size / r, alpha);
       return;
@@ -18381,6 +18477,7 @@ function start() {
   const setDrift = document.getElementById('setDrift');
   const setTimeLimit = document.getElementById('setTimeLimit');
   const setPierce = document.getElementById('setPierce');
+  const setHardFish = document.getElementById('setHardFish'); // 試し機能「魚硬質化」のあり・なし（v188）
   const setInputCap = document.getElementById('setInputCap');
   const capRow = document.getElementById('capRow');
   const capRange = document.getElementById('capRange');
@@ -18417,6 +18514,7 @@ function start() {
     showToggle(setDrift, SETTINGS.drift, '');
     showToggle(setTimeLimit, SETTINGS.timeLimit, '');
     showToggle(setPierce, SETTINGS.pierce, '');
+    showToggle(setHardFish, SETTINGS.hardFish, '');
     showToggle(setInputCap, SETTINGS.inputCapOn, '');
     showToggle(hudSpinToggle, SETTINGS.spin, '回転 ');
     showToggle(hudDriftToggle, SETTINGS.drift, 'ドリフト ');
@@ -18470,6 +18568,7 @@ function start() {
   onToggle(setDrift, function () { SETTINGS.drift = !SETTINGS.drift; });
   onToggle(setTimeLimit, function () { SETTINGS.timeLimit = !SETTINGS.timeLimit; });
   onToggle(setPierce, function () { SETTINGS.pierce = !SETTINGS.pierce; });
+  onToggle(setHardFish, function () { SETTINGS.hardFish = !SETTINGS.hardFish; });
   onToggle(setInputCap, function () { SETTINGS.inputCapOn = !SETTINGS.inputCapOn; });
   onToggle(hudSpinToggle, function () { SETTINGS.spin = !SETTINGS.spin; });
   onToggle(hudDriftToggle, function () { SETTINGS.drift = !SETTINGS.drift; });
