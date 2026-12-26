@@ -2379,34 +2379,37 @@ const CONFIG = {
   HP_DEATH_CAM_OFFSET: vec2(0, 0), // px。寄る先を、カジキの中心からずらす量
   HP_DEATH_HITSTOP: 0.45,       // 秒（実時間）。HP が 0 になった瞬間のヒットストップ。終わった時に爆発が始まる（v203 で 0.6 → 0.45。デモで試して決めた値）
   HP_DEATH_HIT_SHAKE: 48,       // px。HP が 0 になった瞬間の、画面の揺れの幅（v198）。20 → 60（v201）→ 48（v202）：ふつうの被弾（TRAP_SHAKE）と同じ大きさ。値は別に持つ
-  HP_DEATH_HIT_SHAKE_TIME: 0.35, // 秒（実時間）。その揺れが収まるまで。被弾の TRAP_SHAKE_TIME と同じ長さ
-  HP_DEATH_SHAKE: 50,           // px。爆散した瞬間の、画面の揺れの幅（v198）。36 → 96（v201）→ 48（v202）→ 50（v203。デモで試して決めた値）
-  HP_DEATH_SHAKE_TIME: 0.55,    // 秒（実時間）。その揺れが収まるまで（0.6 → 0.35（v202）→ 0.55（v203））
+  HP_DEATH_HIT_SHAKE_TIME: 0.4, // 秒（実時間）。その揺れが収まるまで（v204 で 0.35 → 0.4。デモで決めた値。被弾の TRAP_SHAKE_TIME 0.35 とは別の値になった）
+  HP_DEATH_SHAKE: 50,           // px。爆発のコマ（BOSS_EXPLOSION_BLAST_FRAME）が来た瞬間の、画面の揺れの幅（v198）。36 → 96（v201）→ 48（v202）→ 50（v203。デモで試して決めた値）
+  HP_DEATH_SHAKE_TIME: 0.85,    // 秒（実時間）。その揺れが収まるまで（0.6 → 0.35（v202）→ 0.55（v203）→ 0.85（v204。暗くなっていく途中まで続く））
   HP_DEATH_EXPLOSION_SIZE: 320, // px。爆発の絵の枠の一辺（カジキの全長 218 の約1.5倍）
   HP_DEATH_EXPLOSION_OFFSET: vec2(0, 0), // px。爆発の絵を、カジキの中心からずらす量
   HP_DEATH_DARK_TIME: 0.5,      // 秒（実時間）。爆発の絵が終わってから、真っ暗になるまで
   // ----- 集めた S が減る場面（v197）。真っ暗になった画面の真ん中に出す -----
   // 減らす相手は「今までに集めた S 全部」＝ 鮮度ランクに入った数（totalS）＋ 今の層でクリアしたステージの数。0 より下にはしない。
   // 1つも持っていない時は、この場面を出さずに、真っ暗になったらすぐやり直す。
-  // 見せ方：「集めた S」と今の数、その下に減らす S を並べる → 左から1つずつ砕けて、砕けるたびに数が 1 減る → 少し待って、やり直す
+  // 見せ方：「集めた S」と今の数、その下に、持っている S を全部、横1列に並べる（v204。多い時は詰めて重ねる）→ 右の端から1つずつ砕けて、砕けるたびに数が 1 減る → 少し待って、やり直す
   HP_S_LOSS: 3,                 // 個。HP が 0 になった時に減らす S の数（v201 で 5 → 3）
   HP_S_LOSS_LABEL: '集めた S',   // 数の上に出す文字
   HP_S_LOSS_SHOW_TIME: 0.4,     // 秒（実時間）。場面が出てから、最初の S が砕けるまで（この間に、ふわっと出す）
-  HP_S_LOSS_STEP: 0.18,         // 秒。S が1つ砕けてから、次が砕けるまで
+  HP_S_LOSS_STEP: 0.1,          // 秒。S が1つ砕けてから、次が砕けるまで（v204 で 0.18 → 0.1）
   HP_S_LOSS_BREAK_TIME: 0.35,   // 秒。S が1つ砕けて、かけらが消えるまで
   HP_S_LOSS_HOLD: 0.6,          // 秒。最後の S が砕けてから、やり直すまで
   HP_S_LOSS_LABEL_POS: vec2(640, 150), // px。「集めた S」の文字の中心（画面 1280×720 の時の位置）
   HP_S_LOSS_COUNT_POS: vec2(640, 250), // px。数の中心
-  HP_S_LOSS_ROW_POS: vec2(640, 440),   // px。S の並びの中心
+  HP_S_LOSS_ROW_POS: vec2(640, 440),   // px。S の並び（横1列）の中心
+  HP_S_LOSS_ROW_WIDTH: 1100,    // px。列の幅の上限（v204）。S が多くてはみ出す時は、折り返さずに、間隔を詰めて重ねる
   HP_S_LOSS_LABEL_SIZE: 40,     // px。「集めた S」の文字の大きさ
   HP_S_LOSS_COUNT_SIZE: 110,    // px。数の大きさ
-  HP_S_LOSS_S_SIZE: 96,         // px。並べる S の大きさ
-  HP_S_LOSS_S_GAP: 110,         // px。S の中心どうしの間隔
+  HP_S_LOSS_S_SIZE: 96,         // px。並べる S の大きさ（数が多くても変えない）
+  HP_S_LOSS_S_GAP: 110,         // px。S の中心どうしの間隔（詰めなくて済む時）
+  HP_S_LOSS_S_OUTLINE: 8,       // px。S のふちどりの太さ（v204）。重なった時に、1つずつ見分けられるようにする。色は暗くした画面と同じ
   HP_S_LOSS_COUNT_POP: 1.3,     // 倍。数が減った瞬間の大きさ（HP_S_LOSS_STEP かけて元に戻る）
   HP_S_LOSS_FALL: 60,           // px。砕けた S が、消えるまでに落ちる距離
   HP_S_LOSS_SHARDS: 8,          // 個。S が1つ砕けた時に飛ぶかけらの数
   HP_S_LOSS_SHARD_DIST: 90,     // px。かけらが飛ぶ距離
   HP_S_LOSS_SHARD_SIZE: 9,      // px。かけらの一辺
+  HP_S_LOSS_SHARD_TWIST: 0.37,  // かけらの向きを、S ごとにずらす量（全部の S が同じ形に砕けないように）
   // ===== 回転アタックの準備の見せ方（v193）。魚硬質化の ON・OFF に関係なく、いつでも出す =====
   // 待ち時間（回転が終わった後の SPIN_COOLDOWN）の間は、カジキが薄い黒に点滅する。
   // 次が出せるようになった瞬間に、黄色い輪がカジキの中心へキュッとしぼみ、しぼみきったらカジキが薄い黄色に一瞬光る。
@@ -2451,6 +2454,8 @@ const CONFIG = {
   // サメを倒した時の爆発の絵（v175）。倒した瞬間に、サメがいた場所で1回流す。ヒットストップの間も実時間で進む
   BOSS_EXPLOSION_FPS: 33.3,     // コマ/秒。流す速さ（もらった GIF と同じ、1コマ 0.03秒）
   BOSS_EXPLOSION_FRAMES: 29,    // コマ。絵があるコマの数
+  BOSS_EXPLOSION_BLAST_FRAME: 11, // コマ（0 から数える）。絵が「ため」（0〜10：吸い込む絵）を終えて、爆発が広がる最初のコマ（v204）。
+                                // 爆発の揺れは、絵の最初ではなく、このコマになった時に入れる。力尽きた時は、カジキもこのコマで消す。絵を差し替えたら、ここも合わせる
   BOSS_EXPLOSION_COLS: 6,       // 列。シートの横に並ぶコマの数
   BOSS_EXPLOSION_SIZE: 1.0,     // 倍。爆発の枠の一辺が、サメの全長の何倍か
   BOSS_EXPLOSION_OFFSET: vec2(0, 0), // px。サメの中心からのずれ
@@ -5089,7 +5094,7 @@ function createGame() {
     state.special = newSpecial(); // 必殺技（試作22）。ステージごとに空から始める
     state.chord = newChord();  // 左右同時押しを見るための、ボタンを押した時刻（試作22）
     state.defeatCam = null;    // サメを倒した時のカメラの寄り（v177）。{ at: 倒した実時間, target: 寄る先, shadow: いつもの追い方を続けている影のカメラ, zoom: 影のカメラの引き具合 }。寄っていない時は null
-    state.chaseExplosion = null; // サメを倒した時の爆発（v175）。{ pos: 出す場所, size: 枠の一辺, at: 出した実時間 }。出していない時は null
+    state.chaseExplosion = null; // サメを倒した時の爆発（v175）。{ pos: 出す場所, size: 枠の一辺, at: 出した実時間, shake: 爆発のコマで入れる揺れの幅, shakeTime: その長さ, blasted: 爆発のコマがもう来たか（v204） }。出していない時は null
     state.chaseMissed = 0;     // サメを追うステージで、倒さないまま後ろへ通り過ぎた魚の数（試作13）。撃破の分母に使う
     state.bubbleDist = 0;      // 前の泡を出してから泳いだ距離
     state.accelFxTimer = 0;    // 次の水流線を出すまでの残り時間
@@ -7138,8 +7143,33 @@ function createGame() {
     state.stats.hpDeaths++;
   }
 
+  // 爆発の絵が、爆発のコマ（BOSS_EXPLOSION_BLAST_FRAME）になった瞬間に、揺れを入れる（v204）。
+  // 絵の最初は吸い込む「ため」なので、そこでは揺らさない。ボスを倒した時と、HP が 0 の時の両方で使う。実時間で進む
+  function updateExplosionBlast() {
+    const ex = state.chaseExplosion;
+    if (ex === null || ex.blasted) {
+      return;
+    }
+    if (state.realTime - ex.at < CONFIG.BOSS_EXPLOSION_BLAST_FRAME / CONFIG.BOSS_EXPLOSION_FPS) {
+      return;
+    }
+    ex.blasted = true;
+    state.shake = ex.shakeTime;
+    state.shakeDuration = ex.shakeTime;
+    state.shakeAmp = ex.shake;
+  }
+
+  // HP が 0 になって、爆発のコマが来た後か（v204）。この後は、カジキと、カジキに付いて回る物を描かない
+  function isFishExploded() {
+    if (state.hpDeath === null || state.hpDeath.explodedAt < 0) {
+      return false;
+    }
+    return state.chaseExplosion !== null && state.chaseExplosion.blasted;
+  }
+
   // HP が 0 になった後の演出を進める（v197）。実時間で進めるので、ヒットストップ中も動く。
-  // ヒットストップが終わったら：カジキを消して、爆発の絵を出し、ゲームを止める（dead）。
+  // ヒットストップが終わったら：爆発の絵を出し、ゲームを止める（dead）。絵の「ため」の間は、白いカジキが残る。
+  // 爆発のコマが来たら：カジキを消して、揺れを入れる（v204。揺れは updateExplosionBlast が入れる）。
   // 爆発の絵が終わったら：暗くし始める。真っ暗になったら：集めた S を減らして、減る場面を出す。場面が終わったら：やり直す
   function updateHpDeath() {
     const hd = state.hpDeath;
@@ -7168,14 +7198,19 @@ function createGame() {
       hd.explodedAt = state.realTime;
       state.dead = true;
       state.hitstop = 0;
-      state.chaseExplosion = { pos: vec2(fish.pos.x, fish.pos.y), size: CONFIG.HP_DEATH_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.HP_DEATH_EXPLOSION_OFFSET };
-      // 爆散した瞬間の揺れ（v198）
-      state.shake = CONFIG.HP_DEATH_SHAKE_TIME;
-      state.shakeDuration = CONFIG.HP_DEATH_SHAKE_TIME;
-      state.shakeAmp = CONFIG.HP_DEATH_SHAKE;
+      // 揺れは、ここでは入れない。爆発のコマが来た時に入れる（v204）
+      state.chaseExplosion = {
+        pos: vec2(fish.pos.x, fish.pos.y), size: CONFIG.HP_DEATH_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.HP_DEATH_EXPLOSION_OFFSET,
+        shake: CONFIG.HP_DEATH_SHAKE, shakeTime: CONFIG.HP_DEATH_SHAKE_TIME, blasted: false,
+      };
       return;
     }
     if (hd.darkAt < 0) {
+      if (!isFishExploded()) {
+        // 「ため」の間は、カジキを白く光らせたまま残す（v204）
+        fish.flash = CONFIG.HP_DEATH_HITSTOP;
+        fish.blink = 0;
+      }
       if (state.realTime - hd.explodedAt < CONFIG.BOSS_EXPLOSION_FRAMES / CONFIG.BOSS_EXPLOSION_FPS) {
         return;
       }
@@ -8109,7 +8144,11 @@ function createGame() {
         }
       }
       // 爆発の絵を、サメがいた場所に出す（v175）。大きさは、サメの全長（c.r × 2）の BOSS_EXPLOSION_SIZE 倍
-      state.chaseExplosion = { pos: vec2(c.pos.x, c.pos.y), size: c.r * 2 * CONFIG.BOSS_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.BOSS_EXPLOSION_OFFSET };
+      // 揺れ（BOSS_DEATH_SHAKE）は、倒した瞬間ではなく、爆発のコマが来た時に入れる（v204）
+      state.chaseExplosion = {
+        pos: vec2(c.pos.x, c.pos.y), size: c.r * 2 * CONFIG.BOSS_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.BOSS_EXPLOSION_OFFSET,
+        shake: CONFIG.BOSS_DEATH_SHAKE, shakeTime: CONFIG.BOSS_DEATH_SHAKE_TIME, blasted: false,
+      };
       // カメラを、サメがいた所へ寄せ始める（v177）。影のカメラは、今のカメラの位置と引き具合から、いつもの追い方を続ける
       // 寄り具合・寄る時間・寄ったままの時間・戻る時間は、ここで渡す（v197。HP が 0 の時の寄りと、同じ仕組みを使うため）
       state.defeatCam = {
@@ -8127,9 +8166,6 @@ function createGame() {
       state.timeStopped = true;
       state.clearTime = state.gameTime;
       state.hitstop = CONFIG.BOSS3_DEATH_HITSTOP;
-      state.shake = CONFIG.BOSS_DEATH_SHAKE_TIME;
-      state.shakeDuration = CONFIG.BOSS_DEATH_SHAKE_TIME;
-      state.shakeAmp = CONFIG.BOSS_DEATH_SHAKE;
       state.screenFlash = CONFIG.BOSS_DEATH_FLASH;
       state.screenFlashMax = CONFIG.BOSS_DEATH_FLASH;
       // v176：ここで出していたオレンジの火花（当てた所と、サメの中心の2か所）はなくした。爆発の絵（chaseExplosion）だけを見せる
@@ -11255,6 +11291,7 @@ function createGame() {
     updateResult(realDt);
     updateStageClear();
     updateCollapse(realDt);
+    updateExplosionBlast();
     updateHpDeath();
     // パーティクルはクリア後も最後まで消えていくように、ゲームの進行とは別に回す
     updateParticles(gameDt);
@@ -11309,6 +11346,7 @@ function createGame() {
     update: update,
     currentStage: currentStage,
     isFishBlinkedOut: isFishBlinkedOut,
+    isFishExploded: isFishExploded,
     isFinished: isFinished,
     transitionWipe: transitionWipe,
     resultInfo: resultInfo,
@@ -14864,12 +14902,8 @@ function createRenderer(game, canvas) {
     drawSpinFx(state, false);
     drawSpinEndFx(state, false);
     // 被弾・減速の点滅（v115）：消えている間は体だけ描かない（回転のエフェクトと残像は描く）
-    // HP が 0 になって爆散した後（v197）は、カジキを描かない
-    let fishGone = false;
-    if (state.hpDeath !== null && state.hpDeath.explodedAt >= 0) {
-      fishGone = true;
-    }
-    if (!game.isFishBlinkedOut() && !fishGone) {
+    // HP が 0 になって、爆発のコマが来た後（v197・v204）は、カジキを描かない
+    if (!game.isFishBlinkedOut() && !game.isFishExploded()) {
       drawFish(state.fish, isDriftBlinkWhite(state));
     }
     drawSpinFx(state, true);
@@ -14920,11 +14954,7 @@ function createRenderer(game, canvas) {
     // ----- UI に近いもの（なめらか） -----
     beginWorld(mainCtx, scale);
     // カジキに付いて回る物（矢印・ドリフトの円・回転の準備の輪・HP）は、爆散してカジキが消えた後（v197）は描かない
-    let fishShown = true;
-    if (state.hpDeath !== null && state.hpDeath.explodedAt >= 0) {
-      fishShown = false;
-    }
-    if (fishShown) {
+    if (!game.isFishExploded()) {
       drawAimArrow(state);
       drawDriftGauge(state);
       drawSpinReadyRing(state);
@@ -14977,6 +15007,27 @@ function createRenderer(game, canvas) {
     }
   }
 
+  // 集めた S を count 個、横1列に並べる時の、間隔と左端を決める（v204）。単位は、画面 1280×720 の時の px。
+  // 普通の間隔（HP_S_LOSS_S_GAP）で並べて、列の幅（HP_S_LOSS_ROW_WIDTH）からはみ出す時だけ、間隔を詰めて重ねる。
+  // 返す値：gap＝S の中心どうしの間隔、startX＝一番左の S の中心（列の中心からのずれ）
+  function hpSRowLayout(count) {
+    let gap = CONFIG.HP_S_LOSS_S_GAP;
+    if (count > 1 && gap * (count - 1) > CONFIG.HP_S_LOSS_ROW_WIDTH) {
+      gap = CONFIG.HP_S_LOSS_ROW_WIDTH / (count - 1);
+    }
+    return { gap: gap, startX: -gap * (count - 1) / 2 };
+  }
+
+  // S を1つ、ふちどり付きで描く（v204）。ふちは、暗くした画面と同じ色。字の大きさと、ふちの太さは、呼ぶ側で入れておく
+  function drawHpS(x, y, fill) {
+    if (CONFIG.HP_S_LOSS_S_OUTLINE > 0) {
+      ctx.strokeStyle = colors.transitionBar;
+      ctx.strokeText('S', x, y);
+    }
+    ctx.fillStyle = fill;
+    ctx.fillText('S', x, y);
+  }
+
   // 集めた S が減る場面（v197）。真っ暗な画面の上に、「集めた S」・今の数・減らす S の並びを描く。
   // 位置と大きさは、画面の高さ 720（SCENE_VIEW_SIZE）の時の値で持っているので、今の画面の高さに合わせる。横は画面の真ん中を基準にする
   function drawHpSLoss(state, w, h) {
@@ -15017,19 +15068,24 @@ function createRenderer(game, canvas) {
       ctx.fillStyle = colors.hpSLost;
     }
     ctx.fillText(String(sl.before - broken), midX + (CONFIG.HP_S_LOSS_COUNT_POS.x - baseX) * unit, CONFIG.HP_S_LOSS_COUNT_POS.y * unit);
-    // 減らす S の並び。まだの S はそのまま、砕けた S は、落ちながら薄くなって、かけらを飛ばす
+    // 持っている S を全部、横1列に並べる（v204）。右の端から sl.lost 個が砕ける。まだの S はそのまま、砕けた S は、落ちながら薄くなって、かけらを飛ばす。
+    // 左から順に描くので、重なった時は右の S（砕ける側）が手前になる
+    const row = hpSRowLayout(sl.before);
     const rowX = midX + (CONFIG.HP_S_LOSS_ROW_POS.x - baseX) * unit;
     const rowY = CONFIG.HP_S_LOSS_ROW_POS.y * unit;
-    const gap = CONFIG.HP_S_LOSS_S_GAP * unit;
-    const startX = rowX - gap * (sl.lost - 1) / 2;
     ctx.font = 'bold ' + Math.round(CONFIG.HP_S_LOSS_S_SIZE * unit) + 'px ' + hudFont;
-    for (let i = 0; i < sl.lost; i++) {
-      const x = startX + gap * i;
-      const breakAt = CONFIG.HP_S_LOSS_SHOW_TIME + CONFIG.HP_S_LOSS_STEP * i;
+    ctx.lineWidth = CONFIG.HP_S_LOSS_S_OUTLINE * unit;
+    for (let i = 0; i < sl.before; i++) {
+      const x = rowX + (row.startX + row.gap * i) * unit;
+      // 右の端から何番目か（0 が一番右）。sl.lost より小さければ、砕ける S
+      const fromEnd = sl.before - 1 - i;
+      let breakAt = Infinity;
+      if (fromEnd < sl.lost) {
+        breakAt = CONFIG.HP_S_LOSS_SHOW_TIME + CONFIG.HP_S_LOSS_STEP * fromEnd;
+      }
       if (t < breakAt) {
         ctx.globalAlpha = fadeIn;
-        ctx.fillStyle = colors.hpS;
-        ctx.fillText('S', x, rowY);
+        drawHpS(x, rowY, colors.hpS);
         continue;
       }
       const k = (t - breakAt) / CONFIG.HP_S_LOSS_BREAK_TIME;
@@ -15038,15 +15094,14 @@ function createRenderer(game, canvas) {
       }
       // 砕けた S：下へ落ちながら薄くなる
       ctx.globalAlpha = 1 - k;
-      ctx.fillStyle = colors.hpSLost;
-      ctx.fillText('S', x, rowY + CONFIG.HP_S_LOSS_FALL * unit * k * k);
+      drawHpS(x, rowY + CONFIG.HP_S_LOSS_FALL * unit * k * k, colors.hpSLost);
       // かけら：S の中心から、ぐるっと等間隔の向きへ飛ぶ。最初に速く、だんだんゆっくり（1-(1-k)^2）
       const out = 1 - (1 - k) * (1 - k);
       const size = CONFIG.HP_S_LOSS_SHARD_SIZE * unit * (1 - k);
       ctx.fillStyle = colors.hpS;
       for (let j = 0; j < CONFIG.HP_S_LOSS_SHARDS; j++) {
         // 向きは、S ごとに少しずらす（全部の S が同じ形に砕けないように）
-        const ang = TAU / CONFIG.HP_S_LOSS_SHARDS * (j + i * 0.37);
+        const ang = TAU / CONFIG.HP_S_LOSS_SHARDS * (j + fromEnd * CONFIG.HP_S_LOSS_SHARD_TWIST);
         const sx = x + Math.cos(ang) * CONFIG.HP_S_LOSS_SHARD_DIST * unit * out;
         const sy = rowY + Math.sin(ang) * CONFIG.HP_S_LOSS_SHARD_DIST * unit * out;
         ctx.fillRect(sx - size / 2, sy - size / 2, size, size);
