@@ -2470,7 +2470,7 @@ const CONFIG = {
   BOSS_EXPLOSION_ALPHA: 1.0,    // 濃さ
   // サメを倒した時のカメラ（v177）。倒した瞬間から、サメがいた所へ寄ってアップにし、画面が止まる間（chaseDeathStopTime。v205 までは BOSS3_DEATH_HITSTOP）は寄ったまま、そのあとカジキへ戻る。
   // 寄ったままでいる長さは、別の数字で持たずに、止まっている長さ（chaseDeathStopTime）をそのまま使う（片方だけ変えて、ずれるのを防ぐ）
-  BOSS_DEFEAT_CAM_ZOOM: 1.0,    // 倍。寄った時の引き具合。1.0 で引きなし。小さいほどアップ
+  BOSS_DEFEAT_CAM_ZOOM: 1.45,   // 倍。寄った時の引き具合。1.0 で引きなし。大きいほど引く、小さいほどアップ（v207 で 1.0 → 1.45。爆発の形が画面に全部収まるように、デモで決めた値）
   BOSS_DEFEAT_CAM_IN_TIME: 0.25, // 秒。寄りきるまでの時間
   BOSS_DEFEAT_CAM_OUT_TIME: 0.5, // 秒。止まる間が終わってから、カジキへ戻るのにかける時間
   BOSS_DEFEAT_CAM_OFFSET: vec2(0, 0), // px。寄る先を、サメの中心からずらす量
