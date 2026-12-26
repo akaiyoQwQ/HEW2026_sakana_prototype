@@ -2378,9 +2378,9 @@ const CONFIG = {
   HP_DEATH_CAM_IN_TIME: 0.25,   // 秒（実時間）。寄りきるまでの時間
   HP_DEATH_CAM_OFFSET: vec2(0, 0), // px。寄る先を、カジキの中心からずらす量
   HP_DEATH_HITSTOP: 0.6,        // 秒（実時間）。HP が 0 になった瞬間のヒットストップ。終わった時に爆発が始まる
-  HP_DEATH_HIT_SHAKE: 20,       // px。HP が 0 になった瞬間の、画面の揺れの幅（v198）。被弾の揺れ（TRAP_SHAKE・SHAKE_DAMAGE）より大きくする
-  HP_DEATH_HIT_SHAKE_TIME: 0.3, // 秒（実時間）。その揺れが収まるまで
-  HP_DEATH_SHAKE: 36,           // px。爆散した瞬間の、画面の揺れの幅（v198）。ボスを倒した時（BOSS_DEATH_SHAKE）より少し小さい
+  HP_DEATH_HIT_SHAKE: 60,       // px。HP が 0 になった瞬間の、画面の揺れの幅（v198）。v201 で 20 → 60：ふつうの被弾（TRAP_SHAKE 48）より大きくした
+  HP_DEATH_HIT_SHAKE_TIME: 0.35, // 秒（実時間）。その揺れが収まるまで（v201 で 0.3 → 0.35。被弾の TRAP_SHAKE_TIME と同じ長さ）
+  HP_DEATH_SHAKE: 96,           // px。爆散した瞬間の、画面の揺れの幅（v198）。v201 で 36 → 96：いちばん大きい揺れにした（ボスを倒した時 BOSS_DEATH_SHAKE の倍）
   HP_DEATH_SHAKE_TIME: 0.6,     // 秒（実時間）。その揺れが収まるまで
   HP_DEATH_EXPLOSION_SIZE: 320, // px。爆発の絵の枠の一辺（カジキの全長 218 の約1.5倍）
   HP_DEATH_EXPLOSION_OFFSET: vec2(0, 0), // px。爆発の絵を、カジキの中心からずらす量
@@ -2389,7 +2389,7 @@ const CONFIG = {
   // 減らす相手は「今までに集めた S 全部」＝ 鮮度ランクに入った数（totalS）＋ 今の層でクリアしたステージの数。0 より下にはしない。
   // 1つも持っていない時は、この場面を出さずに、真っ暗になったらすぐやり直す。
   // 見せ方：「集めた S」と今の数、その下に減らす S を並べる → 左から1つずつ砕けて、砕けるたびに数が 1 減る → 少し待って、やり直す
-  HP_S_LOSS: 5,                 // 個。HP が 0 になった時に減らす S の数
+  HP_S_LOSS: 3,                 // 個。HP が 0 になった時に減らす S の数（v201 で 5 → 3）
   HP_S_LOSS_LABEL: '集めた S',   // 数の上に出す文字
   HP_S_LOSS_SHOW_TIME: 0.4,     // 秒（実時間）。場面が出てから、最初の S が砕けるまで（この間に、ふわっと出す）
   HP_S_LOSS_STEP: 0.18,         // 秒。S が1つ砕けてから、次が砕けるまで
