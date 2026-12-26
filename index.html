@@ -2378,10 +2378,10 @@ const CONFIG = {
   HP_DEATH_CAM_IN_TIME: 0.25,   // 秒（実時間）。寄りきるまでの時間
   HP_DEATH_CAM_OFFSET: vec2(0, 0), // px。寄る先を、カジキの中心からずらす量
   HP_DEATH_HITSTOP: 0.6,        // 秒（実時間）。HP が 0 になった瞬間のヒットストップ。終わった時に爆発が始まる
-  HP_DEATH_HIT_SHAKE: 60,       // px。HP が 0 になった瞬間の、画面の揺れの幅（v198）。v201 で 20 → 60：ふつうの被弾（TRAP_SHAKE 48）より大きくした
-  HP_DEATH_HIT_SHAKE_TIME: 0.35, // 秒（実時間）。その揺れが収まるまで（v201 で 0.3 → 0.35。被弾の TRAP_SHAKE_TIME と同じ長さ）
-  HP_DEATH_SHAKE: 96,           // px。爆散した瞬間の、画面の揺れの幅（v198）。v201 で 36 → 96：いちばん大きい揺れにした（ボスを倒した時 BOSS_DEATH_SHAKE の倍）
-  HP_DEATH_SHAKE_TIME: 0.6,     // 秒（実時間）。その揺れが収まるまで
+  HP_DEATH_HIT_SHAKE: 48,       // px。HP が 0 になった瞬間の、画面の揺れの幅（v198）。20 → 60（v201）→ 48（v202）：ふつうの被弾（TRAP_SHAKE）と同じ大きさ。値は別に持つ
+  HP_DEATH_HIT_SHAKE_TIME: 0.35, // 秒（実時間）。その揺れが収まるまで。被弾の TRAP_SHAKE_TIME と同じ長さ
+  HP_DEATH_SHAKE: 48,           // px。爆散した瞬間の、画面の揺れの幅（v198）。36 → 96（v201）→ 48（v202）：ふつうの被弾と同じ大きさ
+  HP_DEATH_SHAKE_TIME: 0.35,    // 秒（実時間）。その揺れが収まるまで（v202 で 0.6 → 0.35）
   HP_DEATH_EXPLOSION_SIZE: 320, // px。爆発の絵の枠の一辺（カジキの全長 218 の約1.5倍）
   HP_DEATH_EXPLOSION_OFFSET: vec2(0, 0), // px。爆発の絵を、カジキの中心からずらす量
   HP_DEATH_DARK_TIME: 0.5,      // 秒（実時間）。爆発の絵が終わってから、真っ暗になるまで
