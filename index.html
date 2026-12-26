@@ -2114,7 +2114,9 @@ const CONFIG = {
   TRAP_SLOW_RATE: 0.5,          // 倍。減速の罠（カブトガニ・岩・ビン）に当たった時の速さの倍率
   TRAP_SLOW_TIME: 1.0,          // 秒。減速が続く時間
   TRAP_HIT_COOLDOWN: 0.4,       // 秒。同じクラゲに続けて当たったことにしない時間（触れたままで毎フレーム当たらないように）
-  TRAP_SHAKE: 6,                // px。減速の罠に当たった時の画面の揺れ
+  TRAP_SHAKE: 12,               // px。当たって減速した時（HP が 1 減る、ふつうの被弾）の画面の揺れ。v199 で 6 → 12：体当たりで敵を倒した時（SHAKE_NORMAL）と同じ大きさにした。
+                                // 値は SHAKE_NORMAL とは別に持つ（被弾だけ後から強くしたり弱くしたりできるように）
+  KANI_CLAW_BREAK_SHAKE: 6,     // px。カニのボスのハサミを壊した時の画面の揺れ（v199。前は TRAP_SHAKE を借りていたので、その時の値 6 のまま分けた）
   CRAB_TRIGGER_RADIUS: 300,     // px。後ろの端（起き上がる軸）からこの距離に魚が入ると、カブトガニが起き上がる
   CRAB_RISE_TIME: 0.06,         // 秒。後ろの端を軸にパカッと起き上がるまでの時間
   CRAB_OPEN_DEG: 110,           // 度。起き上がる角度（地面からの開き）
@@ -9177,7 +9179,8 @@ function createGame() {
           spawnBurstFx(c, CONFIG.HIT_FX_SCALE_BOSS_HIT);
           state.shake = CONFIG.SHAKE_DURATION;
           state.shakeDuration = CONFIG.SHAKE_DURATION;
-          state.shakeAmp = CONFIG.TRAP_SHAKE;
+          // v199：前は被弾の揺れ（TRAP_SHAKE）を借りていた。被弾の揺れを大きくしても、ここは変わらないように、自分の値を持たせた
+          state.shakeAmp = CONFIG.KANI_CLAW_BREAK_SHAKE;
           state.stats.kaniClawBreaks++;
         }
         result = true;
