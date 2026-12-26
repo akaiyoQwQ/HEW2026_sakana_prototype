@@ -2376,6 +2376,10 @@ const CONFIG = {
   HP_DEATH_CAM_IN_TIME: 0.25,   // 秒（実時間）。寄りきるまでの時間
   HP_DEATH_CAM_OFFSET: vec2(0, 0), // px。寄る先を、カジキの中心からずらす量
   HP_DEATH_HITSTOP: 0.6,        // 秒（実時間）。HP が 0 になった瞬間のヒットストップ。終わった時に爆発が始まる
+  HP_DEATH_HIT_SHAKE: 20,       // px。HP が 0 になった瞬間の、画面の揺れの幅（v198）。被弾の揺れ（TRAP_SHAKE・SHAKE_DAMAGE）より大きくする
+  HP_DEATH_HIT_SHAKE_TIME: 0.3, // 秒（実時間）。その揺れが収まるまで
+  HP_DEATH_SHAKE: 36,           // px。爆散した瞬間の、画面の揺れの幅（v198）。ボスを倒した時（BOSS_DEATH_SHAKE）より少し小さい
+  HP_DEATH_SHAKE_TIME: 0.6,     // 秒（実時間）。その揺れが収まるまで
   HP_DEATH_EXPLOSION_SIZE: 320, // px。爆発の絵の枠の一辺（カジキの全長 218 の約1.5倍）
   HP_DEATH_EXPLOSION_OFFSET: vec2(0, 0), // px。爆発の絵を、カジキの中心からずらす量
   HP_DEATH_DARK_TIME: 0.5,      // 秒（実時間）。爆発の絵が終わってから、真っ暗になるまで
@@ -7111,7 +7115,7 @@ function createGame() {
   // HP が 0 になった瞬間（v197）。カメラをカジキへ寄せ始めて、ヒットストップを入れる。続きは updateHpDeath が実時間で進める
   function startHpDeath() {
     const fish = state.fish;
-    state.hpDeath = { at: state.realTime, explodedAt: -1, darkAt: -1, sLoss: null };
+    state.hpDeath = { at: state.realTime, explodedAt: -1, darkAt: -1, sLoss: null, hitShaken: false };
     // 最後の1回は、ハートの表示を出さない（演出だけを見せる）
     state.hpShownAt = -1;
     state.defeatCam = {
@@ -7147,6 +7151,13 @@ function createGame() {
       fish.flash = CONFIG.HP_DEATH_HITSTOP;
       // 当たった側の処理（減速の点滅や、被弾の短いヒットストップ）が後から上書きするので、毎コマ入れ直す
       fish.blink = 0;
+      // 0 になった瞬間の揺れ（v198）。当たった側の処理が小さい揺れで上書きするので、その後の最初のコマで1回だけ入れる
+      if (!hd.hitShaken) {
+        hd.hitShaken = true;
+        state.shake = CONFIG.HP_DEATH_HIT_SHAKE_TIME;
+        state.shakeDuration = CONFIG.HP_DEATH_HIT_SHAKE_TIME;
+        state.shakeAmp = CONFIG.HP_DEATH_HIT_SHAKE;
+      }
       const stopLeft = CONFIG.HP_DEATH_HITSTOP - (state.realTime - hd.at);
       if (stopLeft > 0) {
         state.hitstop = stopLeft;
@@ -7156,6 +7167,10 @@ function createGame() {
       state.dead = true;
       state.hitstop = 0;
       state.chaseExplosion = { pos: vec2(fish.pos.x, fish.pos.y), size: CONFIG.HP_DEATH_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.HP_DEATH_EXPLOSION_OFFSET };
+      // 爆散した瞬間の揺れ（v198）
+      state.shake = CONFIG.HP_DEATH_SHAKE_TIME;
+      state.shakeDuration = CONFIG.HP_DEATH_SHAKE_TIME;
+      state.shakeAmp = CONFIG.HP_DEATH_SHAKE;
       return;
     }
     if (hd.darkAt < 0) {
@@ -18757,12 +18772,21 @@ function start() {
 
   // ===== ゲームパッド（v116） =====
   // 毎フレーム navigator.getGamepads() を読み、押した瞬間・離した瞬間を前のフレームとの差で見つける
-  const padState = { prev: [] };
+  // blocked：ゲームパッドを読むのを断られたか（v198）。ほかのページに埋め込まれた時などは、getGamepads を呼ぶだけでエラーになる。
+  // 一度断られたら、もう読みに行かない（毎フレーム同じエラーを出し続けて、ゲームが止まらないように）。その時は、ゲームパッドなしで動き続ける
+  const padState = { prev: [], blocked: false };
   function readPad() {
-    if (!navigator.getGamepads) {
+    if (!navigator.getGamepads || padState.blocked) {
       return null;
     }
-    for (const pad of navigator.getGamepads()) {
+    let pads = null;
+    try {
+      pads = navigator.getGamepads();
+    } catch (error) {
+      padState.blocked = true;
+      return null;
+    }
+    for (const pad of pads) {
       if (pad && pad.connected) {
         return pad;
       }
