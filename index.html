@@ -71,6 +71,10 @@
     --bolt: #ff3030;        /* 倒した時の電撃の外側の光。赤。芯は白 */
     --flash: #ffffff;       /* ヒットフラッシュ */
     --cursor-outline: #062448; /* マウスの位置の輪の外側のふち。明るい水の上でも輪が見えるように */
+    --hp-full: #ff5a6e; /* HP のハートの中身（v195） */
+    --hp-empty: #14284f; /* 減った分のハートの中身 */
+    --hp-outline: #ffffff; /* ハートのふち取り */
+    --hp-low: #ff1e28; /* 残りわずかの時の、画面の周りの赤いふち */
     --spin-ready: #ffe14a; /* 回転アタックの準備完了（v193）。しぼむ輪と、カジキの一瞬の光 */
     --drift-charge: #ffc61a; /* ドリフトのチャージ中に吸い込まれる線。黄色 */
     --shard: #fff3a8;       /* 敵を貫いた時に散って、カジキへ吸い込まれる光の三角形（試作8） */
@@ -748,6 +752,7 @@
           <div class="name">矢印</div><button class="toggle" id="setArrow" type="button">ON</button>
           <div class="name">音</div><button class="toggle" id="setSound" type="button">ON</button>
           <div class="name">貫通モード</div><button class="toggle" id="setPierce" type="button">OFF</button>
+          <div class="name">HP</div><button class="toggle" id="setHp" type="button">OFF</button>
           <div class="name">魚硬質化</div><button class="toggle" id="setHardFish" type="button">OFF</button>
           <div class="name">回転の加減速</div><button class="toggle" id="setHardSpinSpeed" type="button">OFF</button>
           <div class="name">制限時間</div><button class="toggle" id="setTimeLimit" type="button">ON</button>
@@ -2326,6 +2331,27 @@ const CONFIG = {
   HARD_SPIN_BOOST: 500,         // px/秒。回転アタックを出した瞬間に足す速さ
   HARD_SPIN_END_SLOW: 150,      // px/秒。回転アタックが終わる瞬間に、元の速さより遅くなる量
   HARD_SPIN_KILL_BONUS: 50,     // px/秒。回転アタックで雑魚を1体倒すごとに積む速さ（v192）。ふだんの SPIN_BONUS_PER_HIT（65）の代わりに使う。最初の値は、ふつうの体当たりで倒した時（NORMAL_KILL_BONUS）と同じ
+  // ===== 試し機能「HP」（v195）。メニューの「HP」が ON の時だけ働く。OFF の間は、下の値はどこにも効かない =====
+  // ダメージ（当たると減速する相手と、突石）を受けると HP が減り、0 になったら、時間切れと同じ崩落から、そのステージをやり直す。
+  // HP は、ステージをクリアして次へ進む時は引き継ぐ。やり直した時と、タイトル・ステージセレクトから始めた時に HP_MAX へ戻る。回復はない。
+  // 表示：ふだんは出さない。ダメージを受けたら、カジキの真上にハートを HP_SHOW_TIME だけ出す。残りが HP_LOW 以下なら、その表示を点滅させ、
+  // さらに HP_LOW 以下の間ずっと、画面の周りに薄い赤（--hp-low）のふちを出して、ゆっくり点滅させる
+  HP_DEFAULT_ON: false,         // メニューの「HP」の最初の値
+  HP_MAX: 4,                    // HP の最大値
+  HP_DAMAGE: 1,                 // 1回のダメージで減る量
+  HP_INVINCIBLE_TIME: 1.0,      // 秒（ゲーム内時間）。ダメージの後、次のダメージを受けない時間。この間も、当たれば減速はする
+  HP_SHOW_TIME: 1.0,            // 秒（実時間）。ダメージの後、HP の表示を出している時間
+  HP_SHOW_FADE_TIME: 0.2,       // 秒。HP_SHOW_TIME の最後の、薄くなって消える長さ
+  HP_HUD_OFFSET: vec2(0, -62),  // px。ハートの並びの中心（カジキの中心から。上がマイナス）。カジキの向きに関係なく、いつも真上
+  HP_HUD_SIZE: 11,              // px。ハート1個の大きさ（中心から横の端まで）
+  HP_HUD_GAP: 30,               // px。ハートの中心どうしの間隔
+  HP_HUD_OUTLINE: 2,            // px。ハートのふち取りの太さ
+  HP_LOW: 1,                    // 「残りわずか」とみなす HP。これ以下で、表示の点滅と赤いふちが出る
+  HP_LOW_BLINK_PERIOD: 0.2,     // 秒（実時間）。残りわずかの時の、HP の表示の点滅の1周。前半で出して、後半で消す
+  HP_LOW_VIGNETTE_ALPHA: vec2(0.15, 0.4), // 0〜1。赤いふちの濃さ（x＝一番薄い時、y＝一番濃い時）。この2つの間を行き来する
+  HP_LOW_VIGNETTE_PERIOD: 1.0,  // 秒（実時間）。赤いふちの点滅の1周
+  HP_LOW_VIGNETTE_WIDTH: 0.18,  // 割合。赤いふちの幅（画面の短い辺に対して）。画面の端が一番濃く、内側へ向けて透明になる
+  HP_DEATH_TEXT: '力尽きた',     // HP が 0 になって崩れた後に出す文字（時間切れの時は DEATH_TEXT）
   // ===== 回転アタックの準備の見せ方（v193）。魚硬質化の ON・OFF に関係なく、いつでも出す =====
   // 待ち時間（回転が終わった後の SPIN_COOLDOWN）の間は、カジキが薄い黒に点滅する。
   // 次が出せるようになった瞬間に、黄色い輪がカジキの中心へキュッとしぼみ、しぼみきったらカジキが薄い黄色に一瞬光る。
@@ -2563,6 +2589,7 @@ const SETTINGS = {
   aimArrow: CONFIG.SETTING_AIM_ARROW_DEFAULT, // カーソルの方向の矢印を出すか（v165）。カーソルの輪とは別に切り替える（どちらが見やすいか比べられるように）
   timeLimit: CONFIG.SETTING_TIME_LIMIT_DEFAULT, // 制限時間。ステージを始める時に読む
   pierce: CONFIG.SETTING_PIERCE_DEFAULT, // 貫通モード（v136）。速い時に、ステージの壁以外の物を何でも貫ける
+  hp: CONFIG.HP_DEFAULT_ON, // 試し機能「HP」（v195）。ダメージで HP が減り、0 になったらステージをやり直す
   hardFish: CONFIG.HARD_FISH_DEFAULT_ON, // 試し機能「魚硬質化」（v188）。雑魚が回転アタックでしか倒せなくなり、回転アタックの長さと速さの付き方が変わる
   hardSpinSpeed: CONFIG.HARD_SPIN_SPEED_DEFAULT_ON, // 回転を出した時に加速・減速するか（v193）。v194 から、魚硬質化の ON・OFF に関係なく効く
   special: CONFIG.SPECIAL_DEFAULT_ON, // 必殺技「限界突破ダッシュ」を使うか（v178）。右上のボタンで切り替える
@@ -4905,6 +4932,13 @@ function createGame() {
     state.combo = 0;           // 今のコンボの数。0 は「つながっていない」
     state.comboAt = -Infinity; // 最後に当てたゲーム内時間。ここから SPIN_BONUS_HOLD_TIME たつとコンボが切れる
     state.dead = false;        // 崩れて画面が真っ暗になったか。true になったら魚を動かさない
+    // HP（v195）。hp そのものはここでは触らない（ステージをクリアして次へ進む時に引き継ぐため。戻すのは refillHp）
+    if (state.hp === undefined) {
+      state.hp = CONFIG.HP_MAX;
+    }
+    state.hpInvincible = 0;    // 秒。ダメージの後、次のダメージを受けない残り時間
+    state.hpShownAt = -1;      // 最後にダメージを受けた実時間。HP の表示を出すのに使う。まだ受けていなければ -1
+    state.collapseReason = 'time'; // 崩落の理由。'time'＝時間切れ、'hp'＝HP が 0。出す文字を変える
     state.collapseAt = -1;     // 崩れ始めた実時間（0 秒になった瞬間）。崩れている間も、真っ暗になるまでは魚を動かせる
     state.calloutIndex = 0;    // 次に出す残り時間の数字（LIMIT_CALLOUTS の番号）
     // 制限時間より大きい区切りは飛ばす。飛ばさないと、制限時間が短いステージでスタート直後に「10」が出てしまう
@@ -5137,7 +5171,7 @@ function createGame() {
     state.camera = vec2(state.fish.pos.x, state.fish.pos.y);
 
     // 検証用のカウンタ。挙動には影響しない
-    state.stats = { hardSpinHits: 0, hardBumps: 0, spinSlowClears: 0, pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
+    state.stats = { hardSpinHits: 0, hardBumps: 0, spinSlowClears: 0, hpLost: 0, pierceKills: 0, pierceEnters: 0, trapHits: 0, bottlesBroken: 0, bagged: 0, bagsShaken: 0, kills: 0, maxCombo: 0, spinKills: 0, damaged: 0, spins: 0, hitstops: [], hitFx: [], damageAngles: [], stageUps: [], roomSpawns: 0, drifts: 0, driftReleases: 0, rocksBroken: 0, collapses: 0, driftCooldownResets: 0, driftBlocked: 0, billHits: 0, billRockBreaks: 0, impales: 0, sharkBites: 0, sharkDashes: 0, killInvincibles: 0, bossAttackHits: 0, octoSwings: 0, octoTentacleHits: 0, octoTentacleCuts: 0, deepSuckTime: 0, kaniSwings: 0, kaniClawHits: 0, kaniClawBreaks: 0, bossHitBonuses: 0, bossBounces: 0, damageNumbers: 0, shards: 0, shardsAbsorbed: 0, comboCalls: 0, hitFxInside: 0, bossInsideIgnored: 0, blastHits: 0, urchinHits: 0, goalBroken: -1, bumps: 0, chaseHits: [] };
     state.lastDamageAngleDeg = -1; // 最後に被弾した時の角度。-1はまだ被弾していない
     state.boostFxTimer = 0;    // 次の回転加速の残像を置くまでの残り時間
   }
@@ -6067,6 +6101,7 @@ function createGame() {
     }
     state.tutorial.active = CONFIG.TUTORIAL_ENABLED && setName === CONFIG.TUTORIAL_SET && start === CONFIG.TUTORIAL_STAGE_INDEX;
     reset();
+    refillHp();
     // メニューから始める時の説明の画面は、始める前に画面側が出し終えている（v138）
     state.guidePending = false;
     state.title = false;
@@ -6094,6 +6129,7 @@ function createGame() {
     // ステージセレクトで選び直したら、チュートリアルは終わりにする
     state.tutorial.active = false;
     reset();
+    refillHp();
     state.heldDirs = {};
     // 説明の画面があるステージ（v138）なら、画面側に出してもらう
     if (currentStage().guide) {
@@ -6131,6 +6167,7 @@ function createGame() {
     state.routeAdvance = null;
     state.tutorial.active = false;
     reset();
+    refillHp();
     state.guidePending = false;
     state.title = true;
   }
@@ -6984,12 +7021,51 @@ function createGame() {
   }
 
   // 減速の罠（カブトガニ・岩・ビン）に当たった。しばらく速さを TRAP_SLOW_RATE 倍にする
+  // ---------- HP（v195） ----------
+  // HP を最大に戻す。タイトル・ステージセレクトから始めた時、やり直した時、メニューで HP を切り替えた時に呼ぶ
+  function refillHp() {
+    state.hp = CONFIG.HP_MAX;
+    state.hpInvincible = 0;
+    state.hpShownAt = -1;
+  }
+
+  // HP が働く場面か。設定が ON で、チュートリアル（わざと当たって覚える場面がある）ではない時
+  function hpActive() {
+    if (!SETTINGS.hp) {
+      return false;
+    }
+    if (state.tutorial && state.tutorial.active) {
+      return false;
+    }
+    return true;
+  }
+
+  // ダメージを1回受ける。減速する相手に当たった時（slowFish）と、突石に当たった時（onDamaged）に呼ぶ。
+  // 無敵の間、クリアした後、もう崩れ始めている時は減らさない。0 になったら、時間切れと同じ崩落を始める（理由だけ 'hp' にする）
+  function loseHp() {
+    if (!hpActive()) {
+      return;
+    }
+    if (state.hpInvincible > 0 || state.cleared || state.collapseAt >= 0 || state.hp <= 0) {
+      return;
+    }
+    state.hp = Math.max(0, state.hp - CONFIG.HP_DAMAGE);
+    state.hpInvincible = CONFIG.HP_INVINCIBLE_TIME;
+    state.hpShownAt = state.realTime;
+    state.stats.hpLost++;
+    if (state.hp <= 0) {
+      state.collapseReason = 'hp';
+      startCollapse();
+    }
+  }
+
   function slowFish() {
     const fish = state.fish;
     // 貫ける状態の間は、減速の罠もボスの攻撃も効かない（v136）
     if (isPiercing()) {
       return;
     }
+    loseHp();
     fish.slowTimer = CONFIG.TRAP_SLOW_TIME;
     // 減速の間は点滅させる（v115）。被弾の点滅が残っていれば長い方
     fish.blink = Math.max(fish.blink, CONFIG.TRAP_SLOW_TIME);
@@ -7085,6 +7161,10 @@ function createGame() {
     const g = state.gim;
     if (fish.slowTimer > 0) {
       fish.slowTimer -= dt;
+    }
+    // HP（v195）：ダメージの後の無敵の残り
+    if (state.hpInvincible > 0) {
+      state.hpInvincible -= dt;
     }
 
     // 海流：帯の中にいる間、流れの向きへ押し、速さに CURRENT_BOOST を足す。入った瞬間に風切りを流す
@@ -7491,6 +7571,7 @@ function createGame() {
     const toTarget = Math.atan2(targetPos.y - fish.pos.y, targetPos.x - fish.pos.x);
     state.lastDamageAngleDeg = Math.abs(angleDiff(toTarget, fish.angle)) / DEG;
     state.stats.damageAngles.push(state.lastDamageAngleDeg);
+    loseHp();
     fish.inputSpeed = 0;
     fish.inputHold = CONFIG.INPUT_HOLD_TIME;
     fish.inputDecayFrom = 0;
@@ -10505,6 +10586,8 @@ function createGame() {
     state.sceneWash = null;
     state.routeAdvance = null;
     reset();
+    // やり直した時は、HP を最大に戻す（v195）。時間切れでも、HP が 0 でも同じ
+    refillHp();
   }
 
   // R のやり直し。全部終わった画面なら STAGE 1 から、それ以外は今のステージの最初から
@@ -10528,6 +10611,7 @@ function createGame() {
     state.sceneWash = null;
     state.routeAdvance = null;
     reset();
+    refillHp();
   }
 
   // 見た目だけのタイマー。実時間で進めるのでヒットストップ中も動く
@@ -11082,6 +11166,8 @@ function createGame() {
     killFxDuration: killFxDuration,
     onSettingsChanged: onSettingsChanged,
     startFromTitle: startFromTitle,
+    refillHp: refillHp,
+    hpActive: hpActive,
     selectStage: selectStage,
     setPaused: setPaused,
     stagesOf: stagesOf,
@@ -11335,6 +11421,10 @@ function createRenderer(game, canvas) {
     cursorOutline: token('--cursor-outline'), // 矢印（v163）のふち。カーソルの輪のふちと同じ色
     driftCharge: token('--drift-charge'),
     spinReady: token('--spin-ready'), // 回転アタックの準備完了の輪と光（v193）
+    hpFull: token('--hp-full'),       // HP の表示（v195）
+    hpEmpty: token('--hp-empty'),
+    hpOutline: token('--hp-outline'),
+    hpLow: token('--hp-low'),
     driftSpin: token('--drift-spin'),
     wall: token('--wall'),
     rockBase: token('--rock-base'),
@@ -12722,6 +12812,88 @@ function createRenderer(game, canvas) {
     ctx.beginPath();
     ctx.arc(fish.pos.x, fish.pos.y, radius, 0, TAU);
     ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- HP の表示（v195） ----------
+  // ハート1個のパス。中心 (cx, cy)、大きさ size（中心から横の端まで）
+  function heartPath(cx, cy, size) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + size);
+    ctx.bezierCurveTo(cx - size * 1.6, cy - size * 0.1, cx - size * 0.9, cy - size * 1.2, cx, cy - size * 0.35);
+    ctx.bezierCurveTo(cx + size * 0.9, cy - size * 1.2, cx + size * 1.6, cy - size * 0.1, cx, cy + size);
+    ctx.closePath();
+  }
+
+  // ダメージを受けた直後だけ、カジキの真上にハートを並べる。残りは --hp-full、減った分は --hp-empty。
+  // 残りが HP_LOW 以下の時は、HP_LOW_BLINK_PERIOD で点滅させる。最後の HP_SHOW_FADE_TIME で薄くして消す。
+  // 大きさは画面に対して決めるので、カメラの引き具合（zoom）を掛ける（ドリフトの円と同じ）
+  function drawHpHud(state) {
+    if (!game.hpActive() || state.hpShownAt < 0) {
+      return;
+    }
+    const age = state.realTime - state.hpShownAt;
+    if (age < 0 || age >= CONFIG.HP_SHOW_TIME) {
+      return;
+    }
+    if (state.hp <= CONFIG.HP_LOW) {
+      const phase = (age % CONFIG.HP_LOW_BLINK_PERIOD) / CONFIG.HP_LOW_BLINK_PERIOD;
+      if (phase >= 0.5) {
+        return;
+      }
+    }
+    let alpha = 1;
+    const left = CONFIG.HP_SHOW_TIME - age;
+    if (left < CONFIG.HP_SHOW_FADE_TIME) {
+      alpha = left / CONFIG.HP_SHOW_FADE_TIME;
+    }
+    const fish = state.fish;
+    const zoom = state.zoom;
+    const size = CONFIG.HP_HUD_SIZE * zoom;
+    const gap = CONFIG.HP_HUD_GAP * zoom;
+    const centerX = fish.pos.x + CONFIG.HP_HUD_OFFSET.x * zoom;
+    const centerY = fish.pos.y + CONFIG.HP_HUD_OFFSET.y * zoom;
+    const startX = centerX - gap * (CONFIG.HP_MAX - 1) / 2;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = CONFIG.HP_HUD_OUTLINE * zoom;
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < CONFIG.HP_MAX; i++) {
+      heartPath(startX + gap * i, centerY, size);
+      ctx.fillStyle = colors.hpEmpty;
+      if (i < state.hp) {
+        ctx.fillStyle = colors.hpFull;
+      }
+      ctx.fill();
+      ctx.strokeStyle = colors.hpOutline;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 残りが HP_LOW 以下の間、画面の周りに赤いふちを出す。4つの辺それぞれに、端が濃くて内側へ透明になる帯を描く。
+  // 濃さは HP_LOW_VIGNETTE_ALPHA の x と y の間を、HP_LOW_VIGNETTE_PERIOD で行き来する。画面の座標（w × h）で描く
+  function drawHpLowVignette(state, w, h) {
+    if (!game.hpActive() || state.hp > CONFIG.HP_LOW || state.hp <= 0) {
+      return;
+    }
+    const wave = (1 - Math.cos(state.realTime / CONFIG.HP_LOW_VIGNETTE_PERIOD * TAU)) / 2;
+    const alpha = CONFIG.HP_LOW_VIGNETTE_ALPHA.x + (CONFIG.HP_LOW_VIGNETTE_ALPHA.y - CONFIG.HP_LOW_VIGNETTE_ALPHA.x) * wave;
+    const band = Math.min(w, h) * CONFIG.HP_LOW_VIGNETTE_WIDTH;
+    // 辺ごとの、[帯の四角 x, y, 幅, 高さ, 濃い側の点 x, y, 透明な側の点 x, y]
+    const sides = [
+      [0, 0, w, band, 0, 0, 0, band],
+      [0, h - band, w, band, 0, h, 0, h - band],
+      [0, 0, band, h, 0, 0, band, 0],
+      [w - band, 0, band, h, w, 0, w - band, 0],
+    ];
+    ctx.globalAlpha = alpha;
+    for (const side of sides) {
+      const grad = ctx.createLinearGradient(side[4], side[5], side[6], side[7]);
+      grad.addColorStop(0, colors.hpLow);
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.fillRect(side[0], side[1], side[2], side[3]);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -14561,9 +14733,11 @@ function createRenderer(game, canvas) {
     drawAimArrow(state);
     drawDriftGauge(state);
     drawSpinReadyRing(state);
+    drawHpHud(state);
     // 光の三角形（試作8）。敵やエフェクトに隠れないよう、一番手前に描く
     drawShards(state);
     beginScreen(mainCtx);
+    drawHpLowVignette(state, w, h);
     drawSpecialLines(state, w, h);
     drawSpeedBurst(state, w, h);
     drawDamageNumbers(state, camX - shakeX, camY - shakeY, scale);
@@ -18634,6 +18808,7 @@ function start() {
   const setDrift = document.getElementById('setDrift');
   const setTimeLimit = document.getElementById('setTimeLimit');
   const setPierce = document.getElementById('setPierce');
+  const setHp = document.getElementById('setHp'); // 試し機能「HP」のあり・なし（v195）
   const setHardFish = document.getElementById('setHardFish'); // 試し機能「魚硬質化」のあり・なし（v188）
   const setHardSpinSpeed = document.getElementById('setHardSpinSpeed'); // 回転を出した時の加速・減速のあり・なし（v193）。v194 から、魚硬質化と関係なく効く
   const setInputCap = document.getElementById('setInputCap');
@@ -18672,6 +18847,7 @@ function start() {
     showToggle(setDrift, SETTINGS.drift, '');
     showToggle(setTimeLimit, SETTINGS.timeLimit, '');
     showToggle(setPierce, SETTINGS.pierce, '');
+    showToggle(setHp, SETTINGS.hp, '');
     showToggle(setHardFish, SETTINGS.hardFish, '');
     showToggle(setHardSpinSpeed, SETTINGS.hardSpinSpeed, '');
     showToggle(setInputCap, SETTINGS.inputCapOn, '');
@@ -18727,6 +18903,7 @@ function start() {
   onToggle(setDrift, function () { SETTINGS.drift = !SETTINGS.drift; });
   onToggle(setTimeLimit, function () { SETTINGS.timeLimit = !SETTINGS.timeLimit; });
   onToggle(setPierce, function () { SETTINGS.pierce = !SETTINGS.pierce; });
+  onToggle(setHp, function () { SETTINGS.hp = !SETTINGS.hp; game.refillHp(); });
   onToggle(setHardFish, function () { SETTINGS.hardFish = !SETTINGS.hardFish; });
   onToggle(setHardSpinSpeed, function () { SETTINGS.hardSpinSpeed = !SETTINGS.hardSpinSpeed; });
   onToggle(setInputCap, function () { SETTINGS.inputCapOn = !SETTINGS.inputCapOn; });
@@ -19350,6 +19527,14 @@ function start() {
     const comboEase = 1 - (1 - score.comboPop) * (1 - score.comboPop);
     scoreComboNum.style.transform = 'scale(' + (CONFIG.SCORE_COMBO_POP_SCALE - (CONFIG.SCORE_COMBO_POP_SCALE - 1) * comboEase) + ')';
     deathText.hidden = !(s.dead && s.deathAt >= 0);
+    // 崩れた理由で、出す文字を変える（v195）。HP が 0 の時は HP_DEATH_TEXT
+    let deathWords = CONFIG.DEATH_TEXT;
+    if (s.collapseReason === 'hp') {
+      deathWords = CONFIG.HP_DEATH_TEXT;
+    }
+    if (deathText.textContent !== deathWords) {
+      deathText.textContent = deathWords;
+    }
     // 残り時間の数字。出た瞬間に大きく濃く、縮みながら薄くなる
     const co = game.calloutInfo();
     if (co) {
