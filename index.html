@@ -1889,7 +1889,15 @@ const CONFIG = {
   BOSS3_HIT_SHAKE: [36, 48],    // px。1回目・2回目に当てた時の画面の揺れの幅
   BOSS3_HIT_SHAKE_TIME: 0.6,    // 秒。当てた時の揺れが収まるまで
   BOSS3_HIT_FLASH: 0.3,         // 秒。当てた後にサメが白く光る時間
-  BOSS3_DEATH_HITSTOP: 1.2,     // 秒。倒した瞬間のヒットストップ（当てた時より長く、いちばん派手に）
+  // サメを倒した時の演出（v205）。流れは、プレイヤーが力尽きた時（HP_DEATH_*）と同じ：
+  // 倒した瞬間に白く光って揺れる → BOSS3_DEATH_HITSTOP 待つ（サメは白いまま残る）→ 爆発の絵（最初は「ため」）→
+  // 爆発のコマ（BOSS_EXPLOSION_BLAST_FRAME）でサメが消えて、もう一度白く光って揺れる。値は、デモで決めた
+  BOSS3_DEATH_HITSTOP: 0.35,    // 秒（実時間）。倒した瞬間から、爆発の絵が始まるまで（v205 で意味が変わった。前は「止まっている長さ」で 1.2）。
+                                // 止まっている長さは、これに爆発の絵の長さを足したもの（chaseDeathStopTime）。カメラが寄ったままでいる長さも同じ
+  BOSS3_DEATH_HIT_SHAKE: 111,   // px。倒した瞬間の、画面の揺れの幅（v205）
+  BOSS3_DEATH_HIT_SHAKE_TIME: 0.55, // 秒（実時間）。その揺れが収まるまで（爆発のコマが先に来たら、そこで爆発の揺れに替わる）
+  BOSS3_DEATH_SHAKE: 148,       // px。爆発のコマが来た瞬間の、画面の揺れの幅（v205。前は BOSS_DEATH_SHAKE の 48）
+  BOSS3_DEATH_SHAKE_TIME: 0.85, // 秒（実時間）。その揺れが収まるまで（前は BOSS_DEATH_SHAKE_TIME の 1.8）
   BOSS3_CLEAR_DELAY: 2.2,       // 秒（実時間）。倒してからクリア表示を出すまで
   BOSS3_PHASE_LEAD: 300,        // px。当てた後、次の段階の道を画面の右端のどれだけ先から始めるか（v132。前は魚の先。画面の中へ一度に出て理不尽だった）
   BOSS3_SPAWN_SCREEN_MARGIN: 200, // px。物は、画面の右端からこれ以上外にある時だけ出す（v132）。サメが画面にいる間に通り過ぎた所の物は出さない
@@ -2460,8 +2468,8 @@ const CONFIG = {
   BOSS_EXPLOSION_SIZE: 1.0,     // 倍。爆発の枠の一辺が、サメの全長の何倍か
   BOSS_EXPLOSION_OFFSET: vec2(0, 0), // px。サメの中心からのずれ
   BOSS_EXPLOSION_ALPHA: 1.0,    // 濃さ
-  // サメを倒した時のカメラ（v177）。倒した瞬間から、サメがいた所へ寄ってアップにし、画面が止まる間（BOSS3_DEATH_HITSTOP）は寄ったまま、そのあとカジキへ戻る。
-  // 寄ったままでいる長さは、別の数字で持たずに BOSS3_DEATH_HITSTOP をそのまま使う（片方だけ変えて、ずれるのを防ぐ）
+  // サメを倒した時のカメラ（v177）。倒した瞬間から、サメがいた所へ寄ってアップにし、画面が止まる間（chaseDeathStopTime。v205 までは BOSS3_DEATH_HITSTOP）は寄ったまま、そのあとカジキへ戻る。
+  // 寄ったままでいる長さは、別の数字で持たずに、止まっている長さ（chaseDeathStopTime）をそのまま使う（片方だけ変えて、ずれるのを防ぐ）
   BOSS_DEFEAT_CAM_ZOOM: 1.0,    // 倍。寄った時の引き具合。1.0 で引きなし。小さいほどアップ
   BOSS_DEFEAT_CAM_IN_TIME: 0.25, // 秒。寄りきるまでの時間
   BOSS_DEFEAT_CAM_OUT_TIME: 0.5, // 秒。止まる間が終わってから、カジキへ戻るのにかける時間
@@ -5094,7 +5102,7 @@ function createGame() {
     state.special = newSpecial(); // 必殺技（試作22）。ステージごとに空から始める
     state.chord = newChord();  // 左右同時押しを見るための、ボタンを押した時刻（試作22）
     state.defeatCam = null;    // サメを倒した時のカメラの寄り（v177）。{ at: 倒した実時間, target: 寄る先, shadow: いつもの追い方を続けている影のカメラ, zoom: 影のカメラの引き具合 }。寄っていない時は null
-    state.chaseExplosion = null; // サメを倒した時の爆発（v175）。{ pos: 出す場所, size: 枠の一辺, at: 出した実時間, shake: 爆発のコマで入れる揺れの幅, shakeTime: その長さ, blasted: 爆発のコマがもう来たか（v204） }。出していない時は null
+    state.chaseExplosion = null; // サメを倒した時の爆発（v175）。{ pos: 出す場所, size: 枠の一辺, at: 出した実時間, shake: 爆発のコマで入れる揺れの幅, shakeTime: その長さ, flash: 爆発のコマで画面を白く光らせる秒（光らせない時は 0。v205）, blasted: 爆発のコマがもう来たか（v204） }。出していない時は null
     state.chaseMissed = 0;     // サメを追うステージで、倒さないまま後ろへ通り過ぎた魚の数（試作13）。撃破の分母に使う
     state.bubbleDist = 0;      // 前の泡を出してから泳いだ距離
     state.accelFxTimer = 0;    // 次の水流線を出すまでの残り時間
@@ -7157,6 +7165,52 @@ function createGame() {
     state.shake = ex.shakeTime;
     state.shakeDuration = ex.shakeTime;
     state.shakeAmp = ex.shake;
+    // 白い光（v205）。サメを倒した時だけ
+    if (ex.flash > 0) {
+      state.screenFlash = ex.flash;
+      state.screenFlashMax = ex.flash;
+    }
+  }
+
+  // サメを倒してから、止まっている長さ（v205）。爆発の絵が始まるまで（BOSS3_DEATH_HITSTOP）と、爆発の絵の長さの合計。
+  // ヒットストップと、カメラが寄ったままでいる長さの両方で使う
+  function chaseDeathStopTime() {
+    return CONFIG.BOSS3_DEATH_HITSTOP + CONFIG.BOSS_EXPLOSION_FRAMES / CONFIG.BOSS_EXPLOSION_FPS;
+  }
+
+  // サメを倒した後の演出を進める（v205）。倒してから BOSS3_DEATH_HITSTOP たったら、爆発の絵を、サメがいた場所に出す。
+  // 大きさは、サメの全長（c.r × 2）の BOSS_EXPLOSION_SIZE 倍。揺れと白い光は、爆発のコマが来た時に updateExplosionBlast が入れる
+  function updateChaseDeath() {
+    const c = state.chase;
+    if (c === null || c.deathAt < 0 || c.exploded) {
+      return;
+    }
+    if (state.realTime - c.deathAt < CONFIG.BOSS3_DEATH_HITSTOP) {
+      return;
+    }
+    c.exploded = true;
+    state.chaseExplosion = {
+      pos: vec2(c.pos.x, c.pos.y), size: c.r * 2 * CONFIG.BOSS_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.BOSS_EXPLOSION_OFFSET,
+      shake: CONFIG.BOSS3_DEATH_SHAKE, shakeTime: CONFIG.BOSS3_DEATH_SHAKE_TIME, flash: CONFIG.BOSS_DEATH_FLASH, blasted: false,
+    };
+  }
+
+  // サメを描くか（v205）。生きている間と、倒されてから爆発のコマが来るまで（白いまま残る間）は描く
+  function isChaseSharkShown() {
+    const c = state.chase;
+    if (c === null) {
+      return false;
+    }
+    if (c.alive) {
+      return true;
+    }
+    if (c.deathAt < 0) {
+      return false;
+    }
+    if (!c.exploded) {
+      return true;
+    }
+    return !state.chaseExplosion.blasted;
   }
 
   // HP が 0 になって、爆発のコマが来た後か（v204）。この後は、カジキと、カジキに付いて回る物を描かない
@@ -7201,7 +7255,7 @@ function createGame() {
       // 揺れは、ここでは入れない。爆発のコマが来た時に入れる（v204）
       state.chaseExplosion = {
         pos: vec2(fish.pos.x, fish.pos.y), size: CONFIG.HP_DEATH_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.HP_DEATH_EXPLOSION_OFFSET,
-        shake: CONFIG.HP_DEATH_SHAKE, shakeTime: CONFIG.HP_DEATH_SHAKE_TIME, blasted: false,
+        shake: CONFIG.HP_DEATH_SHAKE, shakeTime: CONFIG.HP_DEATH_SHAKE_TIME, flash: 0, blasted: false,
       };
       return;
     }
@@ -7938,6 +7992,8 @@ function createGame() {
       hp: CONFIG.BOSS3_HP,
       phase: 0,
       alive: true,
+      deathAt: -1,     // 秒（実時間）。倒された時刻（v205）。まだなら -1
+      exploded: false, // 倒された後、爆発の絵をもう出したか（v205）
       cooldown: 0,
       knockLeft: 0,
       knockGap: 0,
@@ -8143,12 +8199,9 @@ function createGame() {
           state.chaseMissed++;
         }
       }
-      // 爆発の絵を、サメがいた場所に出す（v175）。大きさは、サメの全長（c.r × 2）の BOSS_EXPLOSION_SIZE 倍
-      // 揺れ（BOSS_DEATH_SHAKE）は、倒した瞬間ではなく、爆発のコマが来た時に入れる（v204）
-      state.chaseExplosion = {
-        pos: vec2(c.pos.x, c.pos.y), size: c.r * 2 * CONFIG.BOSS_EXPLOSION_SIZE, at: state.realTime, offset: CONFIG.BOSS_EXPLOSION_OFFSET,
-        shake: CONFIG.BOSS_DEATH_SHAKE, shakeTime: CONFIG.BOSS_DEATH_SHAKE_TIME, blasted: false,
-      };
+      // 爆発の絵は、ここでは出さない。BOSS3_DEATH_HITSTOP たってから、updateChaseDeath が出す（v205）。それまで、サメは白いまま残る
+      c.deathAt = state.realTime;
+      c.exploded = false;
       // カメラを、サメがいた所へ寄せ始める（v177）。影のカメラは、今のカメラの位置と引き具合から、いつもの追い方を続ける
       // 寄り具合・寄る時間・寄ったままの時間・戻る時間は、ここで渡す（v197。HP が 0 の時の寄りと、同じ仕組みを使うため）
       state.defeatCam = {
@@ -8158,14 +8211,19 @@ function createGame() {
         zoom: state.zoom,
         zoomTo: CONFIG.BOSS_DEFEAT_CAM_ZOOM,
         inTime: CONFIG.BOSS_DEFEAT_CAM_IN_TIME,
-        hold: CONFIG.BOSS3_DEATH_HITSTOP,
+        hold: chaseDeathStopTime(),
         outTime: CONFIG.BOSS_DEFEAT_CAM_OUT_TIME,
         stay: false,
       };
       state.goalBrokenAt = state.realTime;
       state.timeStopped = true;
       state.clearTime = state.gameTime;
-      state.hitstop = CONFIG.BOSS3_DEATH_HITSTOP;
+      state.hitstop = chaseDeathStopTime();
+      // 倒した瞬間の揺れ（v205）
+      state.shake = CONFIG.BOSS3_DEATH_HIT_SHAKE_TIME;
+      state.shakeDuration = CONFIG.BOSS3_DEATH_HIT_SHAKE_TIME;
+      state.shakeAmp = CONFIG.BOSS3_DEATH_HIT_SHAKE;
+      // 白い光の1回目（2回目は、爆発のコマで updateExplosionBlast が出す）
       state.screenFlash = CONFIG.BOSS_DEATH_FLASH;
       state.screenFlashMax = CONFIG.BOSS_DEATH_FLASH;
       // v176：ここで出していたオレンジの火花（当てた所と、サメの中心の2か所）はなくした。爆発の絵（chaseExplosion）だけを見せる
@@ -11291,6 +11349,7 @@ function createGame() {
     updateResult(realDt);
     updateStageClear();
     updateCollapse(realDt);
+    updateChaseDeath();
     updateExplosionBlast();
     updateHpDeath();
     // パーティクルはクリア後も最後まで消えていくように、ゲームの進行とは別に回す
@@ -11347,6 +11406,7 @@ function createGame() {
     currentStage: currentStage,
     isFishBlinkedOut: isFishBlinkedOut,
     isFishExploded: isFishExploded,
+    isChaseSharkShown: isChaseSharkShown,
     isFinished: isFinished,
     transitionWipe: transitionWipe,
     resultInfo: resultInfo,
@@ -13969,15 +14029,21 @@ function createRenderer(game, canvas) {
 
   // 追うステージのサメ（v122）を、ボスのサメの絵（drawShark）で描くための、ボスと同じ形の入れ物。向きはいつも魚の方（左）
   function chaseSharkAsBoss(c) {
-    return { kind: 'shark', pos: c.pos, facing: Math.PI, hp: c.hp, maxHp: CONFIG.BOSS3_HP, flash: c.flash, mouth: 0, inflate: 0, alive: c.alive };
+    // 倒されてから消えるまで（v205）は、白く光らせたままにする（プレイヤーが力尽きた時の、白いカジキと同じ）
+    let flash = c.flash;
+    if (!c.alive) {
+      flash = CONFIG.BOSS3_HIT_FLASH;
+    }
+    return { kind: 'shark', pos: c.pos, facing: Math.PI, hp: c.hp, maxHp: CONFIG.BOSS3_HP, flash: flash, mouth: 0, inflate: 0, alive: true };
   }
 
   // 追うステージのサメ。ボスのサメの絵を、胴の大きさ（c.r）に合わせて拡大して描く
   function drawChaseShark(state) {
-    const c = state.chase;
-    if (c === null || !c.alive) {
+    // 倒された後も、爆発のコマが来るまでは描く（v205）
+    if (!game.isChaseSharkShown()) {
       return;
     }
+    const c = state.chase;
     const boss = chaseSharkAsBoss(c);
     const k = c.r / bossRadius(boss);
     ctx.save();
