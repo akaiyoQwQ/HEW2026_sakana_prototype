@@ -2114,8 +2114,8 @@ const CONFIG = {
   TRAP_SLOW_RATE: 0.5,          // 倍。減速の罠（カブトガニ・岩・ビン）に当たった時の速さの倍率
   TRAP_SLOW_TIME: 1.0,          // 秒。減速が続く時間
   TRAP_HIT_COOLDOWN: 0.4,       // 秒。同じクラゲに続けて当たったことにしない時間（触れたままで毎フレーム当たらないように）
-  TRAP_SHAKE: 12,               // px。当たって減速した時（HP が 1 減る、ふつうの被弾）の画面の揺れ。v199 で 6 → 12：体当たりで敵を倒した時（SHAKE_NORMAL）と同じ大きさにした。
-                                // 値は SHAKE_NORMAL とは別に持つ（被弾だけ後から強くしたり弱くしたりできるように）
+  TRAP_SHAKE: 48,               // px。当たって減速した時（HP が 1 減る、ふつうの被弾）の画面の揺れ。v199 で 6 → 12、v200 で 12 → 48（デモで試して決めた値）
+  TRAP_SHAKE_TIME: 0.35,        // 秒。その揺れが収まるまで（v200）。前は、敵を倒した時と共通の SHAKE_DURATION（0.25）を使っていた。被弾だけ長くするために分けた
   KANI_CLAW_BREAK_SHAKE: 6,     // px。カニのボスのハサミを壊した時の画面の揺れ（v199。前は TRAP_SHAKE を借りていたので、その時の値 6 のまま分けた）
   CRAB_TRIGGER_RADIUS: 300,     // px。後ろの端（起き上がる軸）からこの距離に魚が入ると、カブトガニが起き上がる
   CRAB_RISE_TIME: 0.06,         // 秒。後ろの端を軸にパカッと起き上がるまでの時間
@@ -7241,8 +7241,8 @@ function createGame() {
     // 減速の間は点滅させる（v115）。被弾の点滅が残っていれば長い方
     fish.blink = Math.max(fish.blink, CONFIG.TRAP_SLOW_TIME);
     fish.flash = CONFIG.FLASH_DURATION;
-    state.shake = CONFIG.SHAKE_DURATION;
-    state.shakeDuration = CONFIG.SHAKE_DURATION;
+    state.shake = CONFIG.TRAP_SHAKE_TIME;
+    state.shakeDuration = CONFIG.TRAP_SHAKE_TIME;
     state.shakeAmp = CONFIG.TRAP_SHAKE;
     state.stats.trapHits++;
   }
