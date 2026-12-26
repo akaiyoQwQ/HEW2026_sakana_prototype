@@ -14034,7 +14034,7 @@ function createRenderer(game, canvas) {
     if (!c.alive) {
       flash = CONFIG.BOSS3_HIT_FLASH;
     }
-    return { kind: 'shark', pos: c.pos, facing: Math.PI, hp: c.hp, maxHp: CONFIG.BOSS3_HP, flash: flash, mouth: 0, inflate: 0, alive: true };
+    return { kind: 'shark', pos: c.pos, facing: Math.PI, hp: c.hp, maxHp: CONFIG.BOSS3_HP, flash: flash, mouth: 0, inflate: 0, alive: true, dead: !c.alive };
   }
 
   // 追うステージのサメ。ボスのサメの絵を、胴の大きさ（c.r）に合わせて拡大して描く
@@ -14173,7 +14173,9 @@ function createRenderer(game, canvas) {
   // ボスの体の色。体力が少ないと赤と交互に点滅し、当てた直後は白く光る（白は点滅より優先。真っ白にはせず元の色を少し残す）
   function bossBodyColor(boss, base, time) {
     let color = base;
-    if (boss.hp < boss.maxHp * CONFIG.BOSS_LOW_HP_RATIO) {
+    // 倒された後も残っているサメ（boss.dead。v205 の追うサメ）は、点滅させない（v206）。
+    // 体力が 0 なので条件には入るが、「もう少しで倒せる」の合図は、倒した後にはいらない。昔のボスには dead がないので、今までどおり
+    if (!boss.dead && boss.hp < boss.maxHp * CONFIG.BOSS_LOW_HP_RATIO) {
       const phase = Math.floor(time * CONFIG.BOSS_LOW_HP_BLINK_FREQ * 2);
       if (phase % 2 === 0) {
         color = colors.bossMarker;
