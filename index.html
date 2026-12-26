@@ -215,6 +215,8 @@
   .title-col { min-width: 0; }
   .title-col .settings { margin-top: 0; }
   .title-col h2:first-of-type { margin-top: 16px; }
+  /* 新要素の見出し（v196）。上の設定から、少し離す */
+  .title-col h2.new-features-title { margin-top: 18px; }
   /* 右の列の操作の説明は少し小さく詰める（高さ720に収めるため） */
   .title-col ul { font-size: 14px; line-height: 1.55; }
   /* 画面の幅が狭い時（スマホの縦向きなど）は、今までどおり縦1列。横に並べると文字がつぶれて読めないため */
@@ -339,8 +341,11 @@
   .stage-select .tabs .toggle { min-width: 0; }
   .stage-select .hint { color: var(--muted); font-size: 13px; margin-top: 12px; }
   /* 設定の欄。ON / OFF はボタンを押すたびに切り替わる。ON の時は枠と文字を明るくする */
-  .settings { margin-top: 14px; display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; cursor: default; }
+  /* v196：名前の列の幅を 6文字ぶん（6em × 14px）以上にする。設定と新要素は別々の表なので、幅を成り行きにすると、ボタンの左端が表ごとにずれるため */
+  .settings { margin-top: 14px; display: grid; grid-template-columns: minmax(84px, auto) 1fr; gap: 8px 12px; align-items: center; cursor: default; }
   .settings .name { color: var(--muted); font-size: 14px; }
+  /* ボタンの効果の説明（v196）。名前とボタンの行の下に、2列ぶんの幅で入れる。上の行に寄せて、次の項目とは少し離す */
+  .settings .desc { grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.5; margin: -4px 0 4px; }
   .toggle {
     font: inherit;
     font-size: 14px;
@@ -745,18 +750,16 @@
       </div>
       <!-- 右の列：設定と操作の説明 -->
       <div class="title-col">
+        <!-- v196：回転アタック・ドリフト・カーソル・矢印・制限時間のボタンは、ここからなくした（設定そのものは残っていて、最初の値のまま働く。
+             回転・ドリフト・カーソル・矢印は、プレイ中の右上のボタンで切り替えられる）。HP・魚硬質化・回転の加減速は、下の「新要素」へ移した。
+             ON・OFF のボタンには、下に効果の説明（.desc）を付けた -->
         <div class="settings" id="settings">
-          <div class="name">回転アタック</div><button class="toggle" id="setSpin" type="button">ON</button>
-          <div class="name">ドリフト</div><button class="toggle" id="setDrift" type="button">ON</button>
-          <div class="name">カーソル</div><button class="toggle" id="setCursor" type="button">ON</button>
-          <div class="name">矢印</div><button class="toggle" id="setArrow" type="button">ON</button>
           <div class="name">音</div><button class="toggle" id="setSound" type="button">ON</button>
+          <div class="desc">効果音を鳴らす。</div>
           <div class="name">貫通モード</div><button class="toggle" id="setPierce" type="button">OFF</button>
-          <div class="name">HP</div><button class="toggle" id="setHp" type="button">OFF</button>
-          <div class="name">魚硬質化</div><button class="toggle" id="setHardFish" type="button">OFF</button>
-          <div class="name">回転の加減速</div><button class="toggle" id="setHardSpinSpeed" type="button">OFF</button>
-          <div class="name">制限時間</div><button class="toggle" id="setTimeLimit" type="button">ON</button>
+          <div class="desc">とても速く泳いでいる間、壁以外の物（敵・岩・ウニなど）を何でも貫ける。</div>
           <div class="name">入力の上限</div><button class="toggle" id="setInputCap" type="button">OFF</button>
+          <div class="desc">向きを保って泳いだ時の加速を、「上限の値」で止める。OFF なら、どこまでも速くなる。</div>
           <div class="name">上限の値</div>
           <div class="cap-row" id="capRow">
             <button type="button" id="capMinus">−</button>
@@ -764,6 +767,17 @@
             <button type="button" id="capPlus">＋</button>
             <input type="number" id="capNumber">
           </div>
+        </div>
+        <!-- 新要素（v196）。試している新しいルールの切り替え。並べ方は、上の設定と同じ（.settings） -->
+        <h2 class="new-features-title">新要素</h2>
+        <div class="settings" id="newFeatures">
+          <div class="name">HP</div><button class="toggle" id="setHp" type="button">ON</button>
+          <!-- HP の最大値（HP_MAX）は、スクリプトがここへ入れる。数字を文に直接書くと、後で値を変えた時にずれるため -->
+          <div class="desc">ダメージを受けると HP（<span id="descHpMax"></span>）が減り、0 になるとステージの最初からやり直し。</div>
+          <div class="name">魚硬質化</div><button class="toggle" id="setHardFish" type="button">OFF</button>
+          <div class="desc">ザコが赤くなり、回転アタックでしか倒せない。当てると、待ち時間なしで次の回転を出せる。</div>
+          <div class="name">回転の加減速</div><button class="toggle" id="setHardSpinSpeed" type="button">OFF</button>
+          <div class="desc">回転アタックを出した瞬間に加速。外すと終わり際に減速し、当てると減速しない。被弾の減速も消せる。</div>
         </div>
         <h2>操作</h2>
         <ul>
@@ -2336,7 +2350,7 @@ const CONFIG = {
   // HP は、ステージをクリアして次へ進む時は引き継ぐ。やり直した時と、タイトル・ステージセレクトから始めた時に HP_MAX へ戻る。回復はない。
   // 表示：ふだんは出さない。ダメージを受けたら、カジキの真上にハートを HP_SHOW_TIME だけ出す。残りが HP_LOW 以下なら、その表示を点滅させ、
   // さらに HP_LOW 以下の間ずっと、画面の周りに薄い赤（--hp-low）のふちを出して、ゆっくり点滅させる
-  HP_DEFAULT_ON: false,         // メニューの「HP」の最初の値
+  HP_DEFAULT_ON: true,          // メニューの「HP」の最初の値（v196 で false → true。最初から HP あり）
   HP_MAX: 4,                    // HP の最大値
   HP_DAMAGE: 1,                 // 1回のダメージで減る量
   HP_INVINCIBLE_TIME: 1.0,      // 秒（ゲーム内時間）。ダメージの後、次のダメージを受けない時間。この間も、当たれば減速はする
@@ -18804,11 +18818,10 @@ function start() {
   // ===== 設定の欄と、右上の回転・ドリフトのボタン =====
   document.title = CONFIG.GAME_TITLE;
   document.getElementById('titleName').textContent = CONFIG.GAME_TITLE;
-  const setSpin = document.getElementById('setSpin');
-  const setDrift = document.getElementById('setDrift');
-  const setTimeLimit = document.getElementById('setTimeLimit');
   const setPierce = document.getElementById('setPierce');
   const setHp = document.getElementById('setHp'); // 試し機能「HP」のあり・なし（v195）
+  // HP の説明の文に、最大値を入れる（v196）
+  document.getElementById('descHpMax').textContent = String(CONFIG.HP_MAX);
   const setHardFish = document.getElementById('setHardFish'); // 試し機能「魚硬質化」のあり・なし（v188）
   const setHardSpinSpeed = document.getElementById('setHardSpinSpeed'); // 回転を出した時の加速・減速のあり・なし（v193）。v194 から、魚硬質化と関係なく効く
   const setInputCap = document.getElementById('setInputCap');
@@ -18819,9 +18832,7 @@ function start() {
   const hudDriftToggle = document.getElementById('hudDriftToggle');
   const hudSpecialToggle = document.getElementById('hudSpecialToggle'); // 必殺技「限界突破ダッシュ」のあり・なし（v178）
   const hudCursorToggle = document.getElementById('hudCursorToggle');
-  const setCursor = document.getElementById('setCursor');
   const hudArrowToggle = document.getElementById('hudArrowToggle');
-  const setArrow = document.getElementById('setArrow');
   const hudSoundToggle = document.getElementById('hudSoundToggle');
   const setSound = document.getElementById('setSound');
   capRange.min = CONFIG.SETTING_INPUT_CAP_MIN;
@@ -18843,9 +18854,6 @@ function start() {
 
   // 設定の見た目を全部、今の値にそろえる。メニューと右上のどちらで変えても同じになるように、変えたら必ずここを通す
   function refreshSettings() {
-    showToggle(setSpin, SETTINGS.spin, '');
-    showToggle(setDrift, SETTINGS.drift, '');
-    showToggle(setTimeLimit, SETTINGS.timeLimit, '');
     showToggle(setPierce, SETTINGS.pierce, '');
     showToggle(setHp, SETTINGS.hp, '');
     showToggle(setHardFish, SETTINGS.hardFish, '');
@@ -18854,9 +18862,7 @@ function start() {
     showToggle(hudSpinToggle, SETTINGS.spin, '回転 ');
     showToggle(hudDriftToggle, SETTINGS.drift, 'ドリフト ');
     showToggle(hudSpecialToggle, SETTINGS.special, '限界突破 ');
-    showToggle(setCursor, SETTINGS.cursor, '');
     showToggle(hudCursorToggle, SETTINGS.cursor, 'カーソル ');
-    showToggle(setArrow, SETTINGS.aimArrow, '');
     showToggle(hudArrowToggle, SETTINGS.aimArrow, '矢印 ');
     showToggle(setSound, SETTINGS.sound, '');
     showToggle(hudSoundToggle, SETTINGS.sound, '音 ');
@@ -18899,9 +18905,6 @@ function start() {
       e.preventDefault();
     });
   }
-  onToggle(setSpin, function () { SETTINGS.spin = !SETTINGS.spin; });
-  onToggle(setDrift, function () { SETTINGS.drift = !SETTINGS.drift; });
-  onToggle(setTimeLimit, function () { SETTINGS.timeLimit = !SETTINGS.timeLimit; });
   onToggle(setPierce, function () { SETTINGS.pierce = !SETTINGS.pierce; });
   onToggle(setHp, function () { SETTINGS.hp = !SETTINGS.hp; game.refillHp(); });
   onToggle(setHardFish, function () { SETTINGS.hardFish = !SETTINGS.hardFish; });
@@ -18910,9 +18913,7 @@ function start() {
   onToggle(hudSpinToggle, function () { SETTINGS.spin = !SETTINGS.spin; });
   onToggle(hudDriftToggle, function () { SETTINGS.drift = !SETTINGS.drift; });
   onToggle(hudSpecialToggle, function () { SETTINGS.special = !SETTINGS.special; });
-  onToggle(setCursor, function () { SETTINGS.cursor = !SETTINGS.cursor; });
   onToggle(hudCursorToggle, function () { SETTINGS.cursor = !SETTINGS.cursor; });
-  onToggle(setArrow, function () { SETTINGS.aimArrow = !SETTINGS.aimArrow; });
   onToggle(hudArrowToggle, function () { SETTINGS.aimArrow = !SETTINGS.aimArrow; });
   onToggle(setSound, function () { SETTINGS.sound = !SETTINGS.sound; });
   onToggle(hudSoundToggle, function () { SETTINGS.sound = !SETTINGS.sound; });
